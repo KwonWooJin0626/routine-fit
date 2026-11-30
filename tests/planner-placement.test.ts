@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyPlanner, type PlannerBlock } from "../lib/planner-model";
-import { placeBlockRanges } from "../lib/planner-placement";
-import { blocksForDate,validatePlanner } from "../lib/planner";
+import { changePlannerBlock, placeBlockRanges } from "../lib/planner-placement";
+import { blocksForDate,occurrencesInWindow,validatePlanner } from "../lib/planner";
 let serial=0;
 const id=()=>`placement-test-${++serial}`;
 const block:PlannerBlock={id:"draft",title:"집중 학습",category:"study",location:"도서관",task:"강의 복습",start:"09:00",end:"11:00",mental:3,physical:1,shade:2,kind:"fixed",date:"2026-10-26",weekdays:[1],excludedDates:[]};
@@ -39,4 +39,29 @@ test("쉬는 시간은 각 시작 시각으로 이동하고 짧은 블록이나 
   assert.throws(()=>placeBlockRanges(emptyPlanner(),{...block,until:"2026-10-27"},ranges,"group",false,id),/종료일/);
   assert.throws(()=>placeBlockRanges(emptyPlanner(),block,[],"group",false,id),/하나 이상/);
   assert.throws(()=>placeBlockRanges(emptyPlanner(),block,[{...ranges[0],end:"09:00"}],"group",false,id),/다르게/);
+});
+
+const editPeriod=(planner:ReturnType<typeof emptyPlanner>,patch:Partial<PlannerBlock>)=>changePlannerBlock(planner,{...planner.blocks[0],...patch},{old:planner.blocks[0],date:"2026-11-02",scope:"all",groupId:"group",keep:false},id);
+test("고정 일정 기간 축소는 양 끝 날짜를 포함하고 완료 기록과 다른 일정은 보존한다",()=>{
+  const old={...block,date:"2026-10-26",until:"2026-12-28"};
+  const p={...emptyPlanner(),blocks:[old,{...block,id:"other",groupId:"group"}],records:[{blockId:old.id,date:"2026-10-26",status:"done" as const,title:old.title,start:old.start,end:old.end,recordedAt:"2026-10-26T03:00:00Z"}]};
+  const next=editPeriod(p,{date:"2026-11-02",until:"2026-11-09"});
+  const dates=["2026-10-26","2026-11-02","2026-11-09","2026-11-16"];
+  assert.deepEqual(dates.map(d=>blocksForDate(next,d).some(b=>b.id===old.id)),[false,true,true,false]);
+  assert.deepEqual(next.records,p.records);assert.deepEqual(next.blocks[1],p.blocks[1]);assert.deepEqual(next.templates,p.templates);
+  const extended=editPeriod(next,{until:undefined});assert.ok(blocksForDate(extended,"2027-11-01").some(b=>b.id===old.id));
+});
+test("반복 시작일과 종료일이 같아도 저장되고 밤샘 일정은 다음 날까지 표시된다",()=>{
+  const p={...emptyPlanner(),blocks:[{...block,start:"23:00",end:"01:00"}]};
+  const next=editPeriod(p,{date:"2026-11-02",until:"2026-11-02"});
+  assert.equal(blocksForDate(next,"2026-11-02").length,1);
+  assert.equal(occurrencesInWindow(next,"2026-11-03").length,1);
+  assert.equal(blocksForDate(next,"2026-11-09").length,0);
+  assert.throws(()=>editPeriod(p,{until:"2026-10-25"}),/종료일/);
+});
+test("하루만 수정하면 반복 기간은 유지하고 그날의 개별 일정만 생성한다",()=>{
+  const p={...emptyPlanner(),blocks:[{...block,until:"2026-12-28"}]};
+  const next=changePlannerBlock(p,{...p.blocks[0],title:"그날만 변경"},{old:p.blocks[0],date:"2026-11-02",scope:"date",groupId:"group",keep:false},id);
+  assert.equal(next.blocks[0].until,"2026-12-28");assert.equal(next.blocks[0].date,block.date);
+  assert.equal(blocksForDate(next,"2026-11-02")[0].kind,"once");assert.equal(blocksForDate(next,"2026-11-09")[0].title,block.title);
 });

@@ -11,7 +11,7 @@ export const blockFields={adjustability:z.enum(["fixed","movable","adjustable"])
 export const plannerBlockSchema=z.object({id:z.string().min(1).max(50),todoId:z.string().min(1).max(50).optional(),...blockFields,kind:z.enum(["fixed","once"]),date:plannerDateSchema,weekdays:z.array(z.number().int().min(0).max(6)).max(7),until:plannerDateSchema.optional(),excludedDates:z.array(plannerDateSchema).max(90).default([])}).superRefine((v,c)=>{
   if(v.start===v.end)c.addIssue({code:"custom",message:"시작과 종료시간을 다르게 입력해주세요."});
   if(v.kind==="fixed"&&!v.weekdays.length)c.addIssue({code:"custom",message:"반복할 요일을 하나 이상 선택해주세요."});
-  if(v.until&&v.until<v.date)c.addIssue({code:"custom",message:"반복 종료일을 시작일 이후로 선택해주세요."});
+  if(v.until&&v.until<v.date)c.addIssue({code:"custom",message:"반복 종료일은 시작일과 같거나 이후여야 해요."});
   if(!!v.breakStart!==!!v.breakEnd)c.addIssue({code:"custom",message:"쉬는 시간의 시작과 종료를 모두 입력해주세요."});
   if(v.breakStart&&v.breakEnd){const min=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3));const offset=(t:string)=>(min(t)-min(v.start)+1440)%1440;const end=offset(v.end);if(offset(v.breakStart)<=0||offset(v.breakEnd)>=end||offset(v.breakEnd)<=offset(v.breakStart))c.addIssue({code:"custom",message:"쉬는 시간은 일정 내부에 배치해주세요."});}
 });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
+import { BlockEditor } from "../components/schedule-workspace";
 import { PlannerRoutineAction } from "../components/planner-routine-action";
 import { emptyPlanner,plannerBlockSchema,plannerSchema,type PlannerBlock } from "../lib/planner-model";
 import { addDate,mondayOf,blocksForDate,occurrencesInWindow,validatePlanner,scheduleForDate,buildPlannedDay } from "../lib/planner";
@@ -217,4 +218,11 @@ test("새 일정 없이 기존 사용자의 추천은 동일하며 빈 시간이
   const p={...emptyPlanner(),blocks:[block({start:"07:00",end:"23:00"})]};
   const day=buildPlannedDay(a,c,"core",defaultSchedule,[],undefined,date,true,p);
   assert.equal(day.planningContext?.effectiveMinutes,0);assert.equal(day.routines.length,0);assert.ok(day.warnings.length);
+});
+
+test("고정 일정 편집에서 세부 설정을 펼치지 않아도 반복 기간 변경 버튼이 보인다",()=>{
+  const b=block({until:"2026-12-31"});
+  const html=renderToStaticMarkup(createElement(BlockEditor,{seed:{date:"2026-11-02",start:b.start,end:b.end,block:b},busy:false,error:"",todos:[],previewWarnings:()=>[],onClose:()=>{},onSave:async()=>{},onRemove:async()=>{},onEditAll:()=>{}}));
+  assert.ok(html.includes("반복 기간 수정하기"));assert.ok(html.includes("2026-12-31까지"));
+  assert.ok(html.indexOf("반복 기간 수정하기")<html.indexOf('class="block-details"'));
 });
