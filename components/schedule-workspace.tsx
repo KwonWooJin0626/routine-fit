@@ -6,7 +6,7 @@ import { CalendarDays,ChevronLeft,ChevronRight,Plus,GripVertical,MapPin,Brain,Ac
 import { type AppState,type Schedule,localDate,toMinutes,toTime } from "@/lib/model";
 import { emptyPlanner,plannerBlockSchema,plannerSchema,plannerCategories,type Planner,type PlannerBlock,type PlannerTemplate,type PlannerTodo } from "@/lib/planner-model";
 import { addDate,weekday,mondayOf,weekdayNames,blocksForDate,occurrencesInWindow,durationOf,validatePlanner,validatePlannerErrors,scheduleContext } from "@/lib/planner";
-import { effectLabels,type EffectType } from "@/lib/pet-model";
+import { effectLabels,type EffectType,type PetExecution } from "@/lib/pet-model";
 import { blockEffect } from "@/lib/pet-guidance";
 import { initialCheckin } from "@/lib/model";
 import { Dialog,Input,Select,Scale } from "./forms";
@@ -38,7 +38,7 @@ const plannerViews={month:"월간",week:"주간",day:"하루"} as const;
 type PlannerView=keyof typeof plannerViews;
 const dateTitle=(date:string)=>new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",weekday:"long",timeZone:"UTC"}).format(new Date(`${date}T12:00Z`));
 
-export function ScheduleWorkspace({state,busy,onSave,onGenerate,onSettings,onRecord,onRecordTodo,onTodoChecked,recommendationMemory,dialogOpen=false,initialDate,onChecks}:{state:AppState;initialDate?:string;onChecks?:(date:string)=>void;dialogOpen?:boolean;nutritionGuide?:(date:string)=>ReactNode;recommendationMemory?:RecommendationMemory;busy:boolean;onTodoChecked?:()=>void;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord?:(b:PlannerBlock,date:string,status:PlannerMark)=>Promise<void>;onSave:(p:Planner,change?:PlannerChange)=>Promise<void>;onGenerate:()=>void;onSettings:()=>void}){
+export function ScheduleWorkspace({state,executionRecords,busy,onSave,onGenerate,onSettings,onRecord,onRecordTodo,onTodoChecked,recommendationMemory,dialogOpen=false,initialDate,onChecks}:{state:AppState;executionRecords?:PetExecution[];initialDate?:string;onChecks?:(date:string)=>void;dialogOpen?:boolean;nutritionGuide?:(date:string)=>ReactNode;recommendationMemory?:RecommendationMemory;busy:boolean;onTodoChecked?:()=>void;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord?:(b:PlannerBlock,date:string,status:PlannerMark)=>Promise<void>;onSave:(p:Planner,change?:PlannerChange)=>Promise<void>;onGenerate:()=>void;onSettings:()=>void}){
   const planner=state.planner??emptyPlanner(),today=localDate(),now=useVisibleMinute();
   const minute=now?(now.getUTCHours()*60+now.getUTCMinutes()+540)%1440:null;
   const [fullTime,setFullTime]=useState(false);
@@ -166,7 +166,7 @@ export function ScheduleWorkspace({state,busy,onSave,onGenerate,onSettings,onRec
             {compact?gridRows.filter(r=>r.kind==="slot").map(r=><div key={r.from} className="sp-compact-slot" style={{top:r.top,height:r.height}} aria-hidden="true"/>):Array.from({length:48},(_,i)=><button key={i} tabIndex={-1} className="sp-slot" aria-label={`${date} ${toTime(i*30)} 블록 추가`} onClick={()=>{if(didDrag.current){didDrag.current=false;return;}selectRange({date,start:toTime(i*30),end:toTime((i+1)*30)});}}/>)}
             {placement?.ranges.filter(r=>r.date===date).map((r,i)=>{const from=toMinutes(r.start),duration=(toMinutes(r.end)-from+1440)%1440;return <div key={i} className="sp-selected-range" style={{top:from*.8,height:Math.min(duration,1440-from)*.8}}>{r.start}–{r.end}<small>선택됨</small></div>;})}
             {selection?.date===date&&<div className="sp-selection" style={{top:Math.min(selection.start,selection.end)*24,height:(Math.abs(selection.end-selection.start)+1)*24}}>{toTime(Math.min(selection.start,selection.end)*30)}–{toTime((Math.max(selection.start,selection.end)+1)*30)}</div>}
-            <PlannerCalendarBlocks key={date} planner={planner} date={date} today={today} rows={gridRows} busy={busy} selecting={!!placement} onEdit={openBlock} onMark={(b,d,status)=>void mark(b,d,status)} onCompleteTodo={completeTodo}/>
+            <PlannerCalendarBlocks executionRecords={executionRecords??state.activityJournal?.records} key={date} planner={planner} date={date} today={today} rows={gridRows} busy={busy} selecting={!!placement} onEdit={openBlock} onMark={(b,d,status)=>void mark(b,d,status)} onCompleteTodo={completeTodo}/>
 
           </div>)}{compact&&gaps.map(r=><div key={r.from} className="sp-time-gap" style={{top:r.top,height:r.height}}><span>{axisTime(r.from)}–{axisTime(r.until)} · 빈 시간 생략</span></div>)}</div>
         </div>{emptyWeek&&<div className="sp-compact-empty"><CalendarDays size={24}/><b>이번 주에 등록된 일정이 없어요.</b><p>일정을 추가하면 필요한 시간대만 모아서 보여드려요.</p><button className="button secondary" onClick={()=>setFullTime(true)}>전체 시간에서 계획 만들기</button></div>}</div>
@@ -187,7 +187,7 @@ export function ScheduleWorkspace({state,busy,onSave,onGenerate,onSettings,onRec
       <PlannerRoutineAction selected={selected} today={today} busy={busy} onGoToday={()=>setSelected(today)} onGenerate={onGenerate} onPreview={()=>setPreviewDate(selected)}/>
       <button className="text-link" onClick={onSettings}>기상·식사·이동시간 및 기존 고정 일정 설정 <ChevronRight size={15}/></button>{state.schedule.events.length>0&&<p className="sp-legacy">기존 하루 설정의 고정 일정 {state.schedule.events.length}개도 루틴 배치 시 유지합니다. 주간 일정과 중복된다면 위 설정에서 정리해주세요.</p>}
     </section>}
-    {overlapMemo&&<OverlapDialog segment={calendarSegments(planner,overlapMemo.date).find(s=>s.from===overlapMemo.segment.from&&s.until===overlapMemo.segment.until)??overlapMemo.segment} date={overlapMemo.date} today={today} planner={planner} busy={busy} onClose={()=>setOverlapMemo(null)} onEdit={(b,d)=>{setOverlapMemo(null);openBlock(b,d);}} onMark={(b,d,status)=>{setOverlapMemo(null);void mark(b,d,status);}} onCompleteTodo={completeTodo}/>}
+    {overlapMemo&&<OverlapDialog executionRecords={executionRecords??state.activityJournal?.records} segment={calendarSegments(planner,overlapMemo.date).find(s=>s.from===overlapMemo.segment.from&&s.until===overlapMemo.segment.until)??overlapMemo.segment} date={overlapMemo.date} today={today} planner={planner} busy={busy} onClose={()=>setOverlapMemo(null)} onEdit={(b,d)=>{setOverlapMemo(null);openBlock(b,d);}} onMark={(b,d,status)=>{setOverlapMemo(null);void mark(b,d,status);}} onCompleteTodo={completeTodo}/>}
     {showColors&&<PlannerCategoryColors planner={planner} busy={busy} onClose={()=>setShowColors(false)} onSave={async colors=>{await commit({...planner,categoryColors:colors});setUndo({planner});}}/>}
     {previewDate&&<RoutinePreviewDialog key={previewDate} recommendationMemory={recommendationMemory} state={state} date={previewDate} today={today} onClose={()=>setPreviewDate(null)}/>}
     {editing&&<BlockEditDialog planner={planner} target={editing} busy={busy} onClose={()=>setEditing(null)} onConfirm={async request=>{await commit(applyBlockEdit(planner,request),{edit:request});setUndo({planner,plans:state.days});setEditing(null);setNotice("");}}/>}

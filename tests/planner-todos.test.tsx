@@ -11,7 +11,8 @@ import { buildTimeline,buildRoutines,scheduleOverlapWarnings } from "../lib/engi
 import { defaultAnswers,defaultSchedule,initialCheckin,type AppState,stateSchema } from "../lib/model";
 import { growthAnalysis } from "../lib/growth-analysis";
 import { PlannerTodoEditor,PlannerTodos } from "../components/planner-todos";
-import { PlannerCalendarBlocks } from "../components/planner-calendar-blocks";
+import type { PetExecution } from "../lib/pet-model";
+import { PlannerCalendarBlocks,OverlapDialog } from "../components/planner-calendar-blocks";
 import { calendarRows } from "../lib/planner-grid";
 import { createStateHandlers } from "../lib/state-api";
 import { plannerHue } from "../lib/planner-colors";
@@ -184,4 +185,22 @@ test("월간 생략 모드는 세 개까지 표시하고 네 번째부터 더 �
  const p=plannerSchema.parse({...emptyPlanner(),todos:Array.from({length:5},(_,i)=>({...todo(),id:`three-${i}`,title:`할 일 ${i}`}))});
  const items=monthItems(p,weeks),compact=monthWeekItems(items,week,true),full=monthWeekItems(items,week,false),day=week.indexOf(date);
  assert.equal(compact.visible.length,3);assert.equal(compact.rowCount,3);assert.equal(compact.overflow[day],2);assert.equal(full.visible.length,5);assert.equal(full.overflow[day],0);
+});
+
+test("체크만 저장한 일정은 시간 확인 버튼을 표시하고 실제 수행이 있어야 반영 완료로 표시한다",()=>{
+  const b=block(),p={...emptyPlanner(),blocks:[b],records:[{blockId:b.id,date,status:"done" as const,title:b.title,start:b.start,end:b.end,recordedAt:now.toISOString()}]};
+  const actual:PetExecution={id:"real",title:b.title,type:"study",start:`${date}T00:00:00Z`,end:`${date}T02:00:00Z`,intensity:"moderate",sources:[{kind:"planner",id:b.id,date}],cancelled:false,feeling:"same",updatedAt:now.toISOString(),status:"done"};
+  const render=(executionRecords:PetExecution[])=>renderToStaticMarkup(<PlannerCalendarBlocks planner={p} executionRecords={executionRecords} date={date} today={date} rows={calendarRows(p,date,false)} busy={false} selecting={false} onEdit={()=>{}} onMark={()=>{}} onCompleteTodo={()=>{}}/>);
+  const before=structuredClone(p);
+  assert.match(render([]),/수업 실제 시간 확인/);assert.doesNotMatch(render([]),/>반영 완료</);
+  assert.match(render([actual]),/>반영 완료</);assert.doesNotMatch(render([actual]),/수업 실제 시간 확인/);
+  assert.match(render([{...actual,cancelled:true}]),/수업 실제 시간 확인/);
+  assert.match(render([{...actual,sources:[{kind:"planner",id:b.id,date:"2026-11-03"}]}]),/수업 실제 시간 확인/);
+  assert.deepEqual(p,before);
+});
+test("겹친 일정도 체크만 완료와 실제 수행 반영을 구분하여 확인할 수 있다",()=>{
+  const a=block(),b=block({id:"second",title:"운동",category:"exercise"}),p={...emptyPlanner(),blocks:[a,b],records:[{blockId:a.id,date,status:"done" as const,title:a.title,start:a.start,end:a.end,recordedAt:now.toISOString()}]};
+  const segment=calendarSegments(p,date).find(s=>s.occurrences.length===2)!;
+  const html=renderToStaticMarkup(<OverlapDialog segment={segment} planner={p} date={date} today={date} busy={false} onClose={()=>{}} onEdit={()=>{}} onMark={()=>{}} onCompleteTodo={()=>{}}/>);
+  assert.match(html,/체크 완료 · 시간 미확인/);assert.match(html,/실제 시간 확인·반영/);
 });
