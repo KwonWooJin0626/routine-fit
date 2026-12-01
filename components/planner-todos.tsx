@@ -78,7 +78,7 @@ function TodoDetails({todo,planner,date,busy,quick,onClose,onSave,onDelete,onPla
   const show=(id:typeof panel)=>!quick||panel===id;
   const choose=(id:NonNullable<typeof panel>)=>setPanel(active=>active===id?null:id);
   const dateLabel=v.period?`${v.period.start.slice(5)} ~ ${v.period.end.slice(5)}`:v.todayDate?.slice(5)??"날짜 미정";
-  const footer=<div className="dialog-actions">{existing&&<button type="button" className="button danger" disabled={busy} onClick={()=>setDeleting(!deleting)}>삭제</button>}<button type="button" className="button secondary" disabled={busy} onClick={close}>취소</button><button type="submit" form="todo-save-form" className="button primary" disabled={busy||!v.title.trim()||(existing&&!dirty)}>{busy?"저장 중…":quick?"추가":"할 일 저장"}</button></div>;
+  const footer=<div className="dialog-actions">{existing&&<button type="button" className="button danger" disabled={busy} aria-haspopup="dialog" aria-expanded={deleting} onClick={()=>setDeleting(true)}>삭제</button>}<button type="button" className="button secondary" disabled={busy} onClick={close}>취소</button><button type="submit" form="todo-save-form" className="button primary" disabled={busy||!v.title.trim()||(existing&&!dirty)}>{busy?"저장 중…":quick?"추가":"할 일 저장"}</button></div>;
   return <Dialog title={quick?"할 일 추가":"할 일 세부 설정"} onClose={close} className="todo-editor-dialog save-footer-dialog" footer={footer}><form id="todo-save-form" className="todo-editor" onSubmit={e=>{e.preventDefault();void perform(t=>onSave(t,linked));}}>
     <Input label="할 일 제목" placeholder="할 일을 입력하세요" required value={v.title} onChange={title=>update({title:title.slice(0,60)})}/>
     {quick&&<div className="todo-editor-tools" role="group" aria-label="할 일 선택 설정">
@@ -115,7 +115,19 @@ function TodoDetails({todo,planner,date,busy,quick,onClose,onSave,onDelete,onPla
       {planner.blocks.filter(b=>b.todoId===todo.id).map(b=><div className="todo-linked-row" key={b.id}><span>{b.title} · {b.start}–{b.end} · {b.kind==="fixed"?"매주 반복":b.date}</span>{onOpenSchedule&&<button type="button" className="text-link" disabled={busy} onClick={()=>onOpenSchedule(b)}>일정 열기</button>}</div>)}
       <details><summary>기존 일정 연결·해제</summary>{planner.blocks.length?planner.blocks.map(b=><label className="check-choice todo-link-choice" key={b.id}><input type="checkbox" checked={linked.includes(b.id)} disabled={!!b.todoId&&b.todoId!==todo.id} onChange={e=>setLinked(old=>e.target.checked?[...old,b.id]:old.filter(id=>id!==b.id))}/>{b.title} · {b.start}–{b.end}{b.todoId&&b.todoId!==todo.id?" · 다른 할 일에 연결됨":""}</label>):<p>등록된 일정이 없어요.</p>}</details>
     </section>}
-    {deleting&&<div className="todo-delete-options"><p>연결된 일정도 함께 제거할까요? 실제 수행 기록은 보존해요.</p><button type="button" className="button secondary" disabled={busy} onClick={()=>void onDelete(false).catch(e=>setError((e as Error).message))}>할 일만 삭제</button><button type="button" className="button danger" disabled={busy} onClick={()=>void onDelete(true).catch(e=>setError((e as Error).message))}>연결 일정도 삭제</button></div>}
+    {deleting&&<TodoDeleteDialog title={todo.title} linkedCount={planner.blocks.filter(b=>b.todoId===todo.id).length} busy={busy} onClose={()=>setDeleting(false)} onDelete={onDelete}/>}
     {error&&<p className="form-error" role="alert">{error}</p>}{discard&&<p role="alert">변경사항을 버릴까요? <button type="button" className="text-link" onClick={()=>setDiscard(false)}>계속 수정</button> <button type="button" className="text-link" onClick={onClose}>변경사항 버리기</button></p>}
   </form></Dialog>;
+}
+
+export function TodoDeleteDialog({title,linkedCount,busy,onClose,onDelete}:{title:string;linkedCount:number;busy:boolean;onClose:()=>void;onDelete:(removeSchedules:boolean)=>Promise<void>}){
+  const [removeSchedules,setRemoveSchedules]=useState(false),[removing,setRemoving]=useState(false),[error,setError]=useState("");
+  const pending=busy||removing;
+  const confirm=async()=>{if(pending)return;setRemoving(true);setError("");try{await onDelete(linkedCount>0&&removeSchedules);}catch(e){setError((e as Error).message);}finally{setRemoving(false);}};
+  const close=()=>{if(!pending)onClose();};
+  return <Dialog title="할 일을 삭제할까요?" subtitle="삭제할 항목과 연결된 일정을 확인해주세요." className="todo-delete-confirm save-footer-dialog" onClose={close} footer={<div className="dialog-actions"><button type="button" className="button secondary" disabled={pending} onClick={close}>취소</button><button type="button" className="button danger" disabled={pending} onClick={()=>void confirm()}>{pending?"삭제 중…":removeSchedules&&linkedCount>0?"할 일과 연결 일정 삭제":linkedCount>0?"할 일만 삭제":"할 일 삭제"}</button></div>}>
+    <p><strong>{title}</strong></p><p>삭제한 할 일은 목록에서 사라져요. 이미 남긴 실제 수행·성장 기록은 보존해요.</p>
+    {linkedCount>0?<><label className="check-choice"><input type="checkbox" checked={removeSchedules} disabled={pending} onChange={e=>setRemoveSchedules(e.target.checked)}/>연결된 예정 일정 {linkedCount}개도 함께 삭제</label><p className="muted">선택하지 않으면 할 일만 삭제하고, 연결된 일정은 계획표에 그대로 남겨요.</p></>:<p className="muted">연결된 일정이 없어 이 할 일만 삭제해요.</p>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+  </Dialog>;
 }

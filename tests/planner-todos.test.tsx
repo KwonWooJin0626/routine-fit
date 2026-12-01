@@ -10,7 +10,7 @@ import { changePlannerBlock,placeBlockRanges } from "../lib/planner-placement";
 import { buildTimeline,buildRoutines,scheduleOverlapWarnings } from "../lib/engine";
 import { defaultAnswers,defaultSchedule,initialCheckin,type AppState,stateSchema } from "../lib/model";
 import { growthAnalysis } from "../lib/growth-analysis";
-import { PlannerTodoEditor,PlannerTodos } from "../components/planner-todos";
+import { PlannerTodoEditor,PlannerTodos,TodoDeleteDialog } from "../components/planner-todos";
 import type { PetExecution } from "../lib/pet-model";
 import { PlannerCalendarBlocks,OverlapDialog } from "../components/planner-calendar-blocks";
 import { calendarRows } from "../lib/planner-grid";
@@ -203,4 +203,18 @@ test("겹친 일정도 체크만 완료와 실제 수행 반영을 구분하여 
   const segment=calendarSegments(p,date).find(s=>s.occurrences.length===2)!;
   const html=renderToStaticMarkup(<OverlapDialog segment={segment} planner={p} date={date} today={date} busy={false} onClose={()=>{}} onEdit={()=>{}} onMark={()=>{}} onCompleteTodo={()=>{}}/>);
   assert.match(html,/체크 완료 · 시간 미확인/);assert.match(html,/실제 시간 확인·반영/);
+});
+
+test("할 일 삭제는 별도 확인 창과 고정 하단 최종 삭제 버튼을 제공한다",()=>{
+  const only=renderToStaticMarkup(<TodoDeleteDialog title="삭제 검증" linkedCount={0} busy={false} onClose={()=>{}} onDelete={async()=>{}}/>);
+  assert.match(only,/할 일을 삭제할까요/);assert.match(only,/dialog-fixed-footer/);assert.match(only,/할 일 삭제/);assert.doesNotMatch(only,/type="checkbox"/);
+  const linked=renderToStaticMarkup(<TodoDeleteDialog title="삭제 검증" linkedCount={2} busy={false} onClose={()=>{}} onDelete={async()=>{}}/>);
+  assert.match(linked,/예정 일정 2개/);assert.match(linked,/할 일만 삭제/);assert.doesNotMatch(linked,/checked=""/);
+});
+test("할 일만 삭제하면 연결만 해제하고 함께 삭제해도 수행 기록과 다른 일정은 보존한다",()=>{
+  const t=todo(),linked=block({todoId:t.id}),other=block({id:"unrelated"});
+  const p={...emptyPlanner(),todos:[t],blocks:[linked,other],records:[{blockId:linked.id,date,status:"done" as const,title:linked.title,start:linked.start,end:linked.end,recordedAt:now.toISOString()}]};
+  const before=structuredClone(p),only=removeTodo(p,t.id,false),all=removeTodo(p,t.id,true);
+  assert.equal(only.todos?.length,0);assert.equal(only.blocks.length,2);assert.equal(only.blocks[0].todoId,undefined);
+  assert.equal(all.todos?.length,0);assert.deepEqual(all.blocks,[other]);assert.deepEqual(all.records,p.records);assert.deepEqual(only.records,p.records);assert.deepEqual(p,before);
 });
