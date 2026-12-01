@@ -11,6 +11,7 @@ import { analyze } from "../lib/lifestyle-analysis";
 import { rankIngredients,supplementHolds } from "../lib/nutrition";
 import { emptyNutritionProfile } from "../lib/nutrition-profile";
 import { wordForDate } from "../lib/daily-words";
+import { LoadChart } from "../components/lifestyle-charts";
 import { GrowthAnalysis } from "../components/growth-analysis";
 import { withGrowthProfile } from "../lib/growth-migration";
 import { growthCatalog } from "../lib/growth-routines";
@@ -138,4 +139,15 @@ test("실제 시간은 확인한 수행 기록만 사용하고 체크·다중 �
 test("차트에서 카테고리와 실제 활동을 키보드로 선택할 수 있고 부족한 데이터와 계산 기준을 명시한다",()=>{
   const html=renderToStaticMarkup(<LifestyleCharts state={chartState([chartBlock()])} date={date} onDate={()=>{}} onPlan={()=>{}}/>);
   assert.match(html,/분석 기간/);assert.match(html,/계획표 기준/);assert.match(html,/실제 수행 기준/);assert.match(html,/파이차트/);assert.match(html,/tabindex="0"/);assert.match(html,/hsl\(215 60% 54%\)/);assert.match(html,/강의/);assert.match(html,/스트레스·체력 부담 흐름/);assert.match(html,/기본값·출처 미확인/);assert.ok(!html.includes("NaN"));
+});
+
+test("부담 차트는 유효한 육체 점수를 표시하고 미확인은 막대로 만들지 않는다",()=>{
+  for(const [mental,physical] of [[3,4],[null,4],[3,null],[null,null],[1,1],[5,5],[0,0]] as const){
+    const series=[{label:"월",detail:"검증",minutes:60,mental,physical,mentalMinutes:mental===null?0:60,physicalMinutes:physical===null?0:60,highMinutes:0}];
+    const html=renderToStaticMarkup(<LoadChart series={series}/>);
+    assert.equal((html.match(/fill="#9B82CB"/g)??[]).length,mental===null?0:1);
+    assert.equal((html.match(/fill="#E7A153"/g)??[]).length,physical===null?0:1);
+    assert.ok(!html.includes("NaN"));
+    if(physical!==null)assert.ok(html.includes(`height="${physical*29}"`));
+  }
 });

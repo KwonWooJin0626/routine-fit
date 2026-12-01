@@ -14,6 +14,8 @@ import { scheduleContext } from "../lib/planner";
 import { paceCheckin } from "../components/daily-checkin";
 import { ActivityWizard } from "../components/activity-wizard";
 import { activityProfileSchema,newActivityProfile } from "../lib/activity-profile";
+import { FirstStepsGuide } from "../components/first-steps-guide";
+import { ExecutionState } from "../components/execution-state";
 import { FeaturePanel } from "../components/feature-panel";
 import { changeRoutineCheck,activityTemplate } from "../lib/check-workspace";
 import { buildDay } from "../lib/engine";
@@ -121,4 +123,16 @@ test("다음 주 조정은 확인할 추가 제안이며 고정 일정과 기존
   const app=state();app.planner={setupComplete:true,templates:[],blocks:[plannerBlockSchema.parse({id:"fixed",title:"수업",category:"study",kind:"fixed",date,start:"09:00",end:"10:00",weekdays:[1],excludedDates:[],location:"",task:"",mental:3,physical:2,shade:1})]};
   const before=structuredClone(app),proposal=growthProposal(app,date,date);
   assert.equal(proposal?.date,"2026-11-16");assert.equal(proposal?.start,"10:00");assert.equal(proposal?.mentalSource,"default");assert.deepEqual(app,before);
+});
+
+test("완료 체크와 실제 수행 반영 상태는 색상 없이도 텍스트로 구분된다",()=>{
+  const pending=renderToStaticMarkup(<ExecutionState confirmed={false}/>),confirmed=renderToStaticMarkup(<ExecutionState confirmed/>);
+  assert.match(pending,/체크 완료 · 시간 미확인/);assert.doesNotMatch(pending,/실천 반영 완료/);
+  assert.match(confirmed,/실천 반영 완료/);assert.doesNotMatch(confirmed,/시간 미확인/);
+});
+test("첫 사용 안내는 일정·실천·강아지와 건너뛰기·다시 보기 경로를 제공한다",()=>{
+  const html=renderToStaticMarkup(<FirstStepsGuide onPlan={()=>{}} onChecks={()=>{}} onPet={()=>{}} onSkip={()=>{}}/>);
+  assert.match(html,/일정·할 일 정리/);assert.match(html,/실천 확인/);assert.match(html,/강아지와 성장/);
+  assert.match(html,/안내를 닫고 계획부터 시작/);assert.match(html,/언제든 다시 볼 수/);
+  assert.match(html,/aria-pressed="true"/);assert.doesNotMatch(html,/<input|<select/);
 });
