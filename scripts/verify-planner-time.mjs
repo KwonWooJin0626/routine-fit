@@ -43,7 +43,11 @@ try{
   await drag(page,page.locator('[data-block-id="flex"] .sp-event-open'),24);
   await wait(()=>state().start==="14:30");assert.equal(state().end,"15:30");
   await page.reload();await page.locator('[data-block-id="flex"]').waitFor();assert.equal(await page.locator('[data-block-id="flex"] small').first().textContent(),"14:30–15:30");
-  await longPress(page,"flex");await drag(page,page.getByRole("button",{name:"유동 과제 종료 시간 조절",exact:true}),24);
+  await longPress(page,"flex");
+  const covered=await page.getByRole("button",{name:"유동 과제 종료 시간 조절",exact:true}).boundingBox();
+  await page.evaluate(r=>{const t=document.createElement('div');t.className='toast';t.id='fixture-toast';t.textContent='저장 완료';Object.assign(t.style,{position:'fixed',left:r.x+'px',top:r.y+'px',bottom:'auto',width:r.width+'px',height:r.height+'px',zIndex:'9999'});document.querySelector('.rf-v2').append(t);},covered);
+  await drag(page,page.getByRole("button",{name:"유동 과제 종료 시간 조절",exact:true}),24);
+  await page.locator('#fixture-toast').evaluate(e=>e.remove());
   await wait(()=>state().end==="16:00");assert.equal(state().start,"14:30");
   await longPress(page,"flex");await drag(page,page.getByRole("button",{name:"유동 과제 시작 시간 조절",exact:true}),-12);
   await wait(()=>state().start==="14:15");assert.equal(state().end,"16:00");

@@ -1,4 +1,5 @@
 .sp-event.is-time-selected{outline:2px solid #ef5658;outline-offset:1px;box-shadow:0 5px 16px #27344725;z-index:15;overflow:visible}
+.rf-v2 .toast{pointer-events:none}
 .sp-event-open{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .sp-event.is-time-selected .sp-event-open{cursor:grab;touch-action:none}
 .sp-event.is-time-drag-origin{opacity:.4}
