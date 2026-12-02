@@ -27,6 +27,8 @@ export const sleepRepository:SleepRepository={
     return getDb().transaction(async tx=>{
     await tx.select().from(userStates).where(eq(userStates.userId,userId)).for("update");
     await tx.insert(sleepProfiles).values({userId,settings:JSON.stringify({...defaultSleepSettings(),goalEnabled:false}),email:"",revision:1,updatedAt:value.checkedAt}).onConflictDoNothing();
+    const existing=await tx.select().from(sleepRecords).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.sessionDate,value.sessionDate),eq(sleepRecords.kind,value.kind))).limit(1);
+    if(existing[0])return record(existing[0]);
     const rows=await tx.insert(sleepRecords).values({...value,id:recordId(userId,value.sessionDate,value.kind),userId}).onConflictDoNothing().returning();
     if(rows[0])return record(rows[0]);
     const old=await tx.select().from(sleepRecords).where(and(eq(sleepRecords.id,recordId(userId,value.sessionDate,value.kind)),eq(sleepRecords.userId,userId))).limit(1);
@@ -38,10 +40,13 @@ export const sleepRepository:SleepRepository={
     const secret=process.env.SLEEP_TOKEN_SECRET;if(!secret)return null;
     const claim=readSleepToken(token,secret,now.getTime());if(!claim||claim.userId!==userId)return null;
     return getDb().transaction(async tx=>{
+      await tx.select().from(userStates).where(eq(userStates.userId,userId)).for("update");
       const profiles=await tx.select().from(sleepProfiles).where(eq(sleepProfiles.userId,userId)).for("update");
       const p=profiles[0];if(!p||p.revision!==claim.revision||!sleepSettingsSchema.parse(JSON.parse(p.settings)).emailEnabled)return null;
       const deliveries=await tx.update(sleepDeliveries).set({status:"confirmed"}).where(and(eq(sleepDeliveries.id,claim.deliveryId),eq(sleepDeliveries.userId,userId),eq(sleepDeliveries.revision,claim.revision),eq(sleepDeliveries.kind,claim.kind),eq(sleepDeliveries.sessionDate,claim.sessionDate),eq(sleepDeliveries.status,"sent"))).returning();
       const delivery=deliveries[0];if(!delivery||delivery.kind!==claim.kind||delivery.sessionDate!==claim.sessionDate)return null;
+      const existing=await tx.select().from(sleepRecords).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.sessionDate,claim.sessionDate),eq(sleepRecords.kind,claim.kind))).limit(1);
+      if(existing[0])return record(existing[0]);
       const id=recordId(userId,claim.sessionDate,claim.kind),values={id,userId,sessionDate:claim.sessionDate,kind:claim.kind,plannedAt:delivery.plannedAt,checkedAt:now.toISOString(),actualAt:null,method:"email",updatedAt:now.toISOString()};
       const rows=await tx.insert(sleepRecords).values(values).onConflictDoNothing().returning();
       if(rows[0])return record(rows[0]);

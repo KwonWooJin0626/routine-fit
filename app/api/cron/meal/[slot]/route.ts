@@ -33,7 +33,8 @@ export async function GET(request:Request,{params}:{params:Promise<{slot:string}
         if(Date.now()-now.getTime()>=40000)return Response.json({sent,failed,partial:true});
         cursor=p.userId;
         if(!p.email||hasMealRecord(JSON.parse(p.journal??p.legacy??"[]"),window))continue;
-        const id=createHash("sha256").update(`${p.userId}:${window.date}:${kind}`).digest("hex");
+        const previous=await db.select({id:sleepDeliveries.id}).from(sleepDeliveries).where(and(eq(sleepDeliveries.userId,p.userId),eq(sleepDeliveries.sessionDate,window.date),eq(sleepDeliveries.kind,kind))).limit(1);
+        const id=previous[0]?.id??createHash("sha256").update(`${p.userId}:${window.date}:${kind}`).digest("hex");
         const [claimed]=await db.insert(sleepDeliveries).values({id,userId:p.userId,revision:p.revision,sessionDate:window.date,
           kind,plannedAt:new Date(window.until).toISOString(),attemptedAt:now.toISOString(),status:"sending",
         }).onConflictDoNothing().returning({id:sleepDeliveries.id});

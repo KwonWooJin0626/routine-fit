@@ -21,7 +21,8 @@ export async function GET(request:Request){
     for(const p of profiles){
       const parsed=sleepSettingsSchema.safeParse(JSON.parse(p.settings));if(!parsed.success||!p.email)continue;
       for(const event of dueSleepEvents(parsed.data,now)){
-        const id=createHash("sha256").update(`${p.userId}:${p.revision}:${event.sessionDate}:${event.kind}`).digest("hex");
+        const previous=await db.select({id:sleepDeliveries.id}).from(sleepDeliveries).where(and(eq(sleepDeliveries.userId,p.userId),eq(sleepDeliveries.revision,p.revision),eq(sleepDeliveries.sessionDate,event.sessionDate),eq(sleepDeliveries.kind,event.kind))).limit(1);
+        const id=previous[0]?.id??createHash("sha256").update(`${p.userId}:${p.revision}:${event.sessionDate}:${event.kind}`).digest("hex");
         const existing=await db.select({id:sleepRecords.id}).from(sleepRecords).where(and(eq(sleepRecords.userId,p.userId),eq(sleepRecords.sessionDate,event.sessionDate),eq(sleepRecords.kind,event.kind))).limit(1);if(existing.length)continue;
         const values={id,userId:p.userId,revision:p.revision,...event,status:"sending",attemptedAt:now.toISOString()};
         let claimed=(await db.insert(sleepDeliveries).values(values).onConflictDoNothing().returning()).length>0;
