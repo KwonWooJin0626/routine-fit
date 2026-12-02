@@ -13,7 +13,7 @@
 - 인증된 사용자별 `supplement_journals`를 AppState와 별도로 저장한다. 프로필 행 잠금과 revision 비교로 다중 창 충돌을 거절한다. 루틴 재생성은 복용 계획·기록에 영향을 주지 않는다.
 - 한국 시간 기준 제품×계획 날짜×시간대별 하나의 기록이다. 최근 90일만 기록하며 미래는 미리보기다. 과거 복용에는 실제 시각이 필요하다.
 - 기록 당시 제품명·성분·계획량·계획 시각을 스냅샷으로 보존한다. 제품 이름·일정 변경이나 일시중지는 과거 사실을 덮어쓰지 않는다. 기록 정정은 같은 키를 갱신한다.
-- 동일 출처·Clerk 세션·입력 길이/스키마·iHerb URL 검증. 조회 응답은 private/no-store. 계정 초기화 시 FK cascade로 함께 삭제한다.
+- 동일 출처·Supabase Auth 세션·입력 길이/스키마·iHerb URL 검증. 조회 응답은 private/no-store. 계정 초기화 시 FK cascade로 함께 삭제한다.
 - 데이터 내보내기에 최신 `supplementJournal`을 포함한다. 기존 AppState 가져오기 화면은 이 별도 저널의 복원 기능을 아직 제공하지 않는다.
 
 ## UI 원칙
@@ -23,5 +23,5 @@
 ## 검증
 
 - `tests/supplement-journal.test.tsx`: 입력·검색·날짜·중복·수정·보존·인증·충돌·오류 구분·미래 UI.
-- `scripts/verify-supplements.mjs`: 운영 DB와 분리된 개발 DB, 합성 Clerk 계정으로 API→Neon→복원을 확인하고 합성 데이터만 정리한다.
+- 인증 HTTP 검증: `scripts/verify-supabase-api.mjs`. 미인증·위조 신원 차단을 확인하며, 실제 로그인 검증은 별도의 Supabase 테스트 계정 쿠키가 필요합니다. 계정 이전·격리는 `scripts/test-account-migration.mjs`와 기존 엔진/API 테스트로 확인합니다.
 - 전체 테스트·TypeScript·Next 프로덕션 빌드와 390px 모바일 각 공간의 가로 넘침을 검증한다.

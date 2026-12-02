@@ -4,7 +4,7 @@ import type { AppState } from "./model";
 type Result={journal:SupplementJournal;revision:number};
 export type SupplementRepository={read:(userId:string)=>Promise<Result>;mutate:(userId:string,revision:number,apply:(journal:SupplementJournal,app:AppState)=>SupplementJournal)=>Promise<Result|null>};
 const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
-const inputSchema=z.object({revision:z.number().int().min(0),command:supplementCommandSchema});
+const inputSchema=z.object({revision:z.number().int().min(0),command:supplementCommandSchema}).strict();
 export function createSupplementHandlers(identity:()=>Promise<string|null>,repository:SupplementRepository,clock=()=>new Date()){
   return {
     async GET(){const userId=await identity();if(!userId)return reply({error:"로그인이 필요해요."},401);try{const data=await repository.read(userId);return reply({...data,journal:supplementJournalSchema.parse(data.journal??emptySupplementJournal())});}catch{return reply({error:"복용 기록을 불러오지 못했어요. 다시 시도해주세요."},503);}},

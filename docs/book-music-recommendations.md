@@ -16,11 +16,11 @@ The first release uses official Aladin category bestseller pages and activity-sp
 
 Without selected interests, category score stays .40 context fit + .30 explicit taste + .20 smoothed category feedback + .10 new-choice opportunity. With interests, books use .25 context + .20 genre taste + .35 interest + .10 feedback + .10 novelty; music uses .40 context + .25 genre taste + .15 interest + .10 feedback + .10 novelty. The first book category in a topic mapping is its direct match (1), other related book categories receive .25; music matches receive 1. Interest match is bounded at 1, so selecting multiple matching topics does not multiply the bonus. This prevents a broadly related category such as essays from crowding out direct relationship/happiness choices; music keeps activity fit as its strongest component. These are experimental editorial coefficients, not an accuracy estimate. Vocal preference gates incompatible categories before ranking. Book and music feedback are separate. Books are not ranked by an invented global Top 10.
 
-The optional `media` field is Zod-validated within the existing authenticated Clerk/Neon AppState, with the same optimistic revision checks, export and full reset as other app data. There is no additional database migration. Read-state, pet projections, old imports and onboarding preserve optional media preferences through the existing state schema. URLs are restricted to known HTTPS Aladin hosts without credentials; titles are rendered as React text.
+The optional `media` field is Zod-validated within the existing authenticated Supabase Auth/Neon AppState, with the same optimistic revision checks, export and full reset as other app data. There is no additional database migration. Read-state, pet projections, old imports and onboarding preserve optional media preferences through the existing state schema. URLs are restricted to known HTTPS Aladin hosts without credentials; titles are rendered as React text.
 
 ## Optional provider adapters
 
-`GET /api/media` requires a verified Clerk session and accepts only a known kind/category/context/novel selection. No health answers or user identity are sent to external providers. Arbitrary query strings and arbitrary provider URLs are not accepted.
+`GET /api/media` requires a verified Supabase Auth session and accepts only a known kind/category/context/novel selection. No health answers or user identity are sent to external providers. Arbitrary query strings and arbitrary provider URLs are not accepted.
 
 Aladin officially ended new key issuance on 2026-09-04 and the entire OpenAPI on 2026-10-30: https://blog.aladin.co.kr/cscenter/17483675 (verified 2026-11-01). Do not request or provision `ALADIN_TTB_KEY`. Books always return official category links and manually registered titles, never fabricated live rankings. No scraping fallback is enabled.
 
@@ -31,7 +31,7 @@ Provider fetches use Next server data caching with a 24-hour revalidation interv
 ## Verification
 
 - `node scripts/test-engine.mjs`: category links, context/vocal gating, reaction deduplication and cancellation, safe storage, YouTube metadata, missing-key/failure behavior and regression suite.
-- `node --env-file=.env.local scripts/verify-media.mjs`: development-only synthetic Clerk accounts -> HTTP -> Neon -> restore, account isolation, CSRF/CAS, book status and reset. Deletes only its own fixtures.
+- 인증 HTTP 검증: `scripts/verify-supabase-api.mjs`. 미인증·위조 신원 차단을 확인하며, 실제 로그인 검증은 별도의 Supabase 테스트 계정 쿠키가 필요합니다. 계정 이전·격리는 `scripts/test-account-migration.mjs`와 기존 엔진/API 테스트로 확인합니다.
 
 Existing empty routine reference rows are hidden; question provenance is unchanged. Existing music guidance background links remain available. Three concrete reading activities were added for logic, relationships and self-care, preserving previous routine IDs and progress.
 

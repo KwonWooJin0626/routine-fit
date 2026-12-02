@@ -44,8 +44,7 @@
 ## 검증
 
 - 전체 엔진/화면 회귀 테스트: `D:/node.exe scripts/test-engine.mjs`
-- 개발 전용 Clerk·Neon 통합: `D:/node.exe --env-file=.env.local scripts/verify-pet-api.mjs`
-  - 분리된 개발 DB와 테스트 Clerk 인스턴스만 허용한다.
-  - 테스트용 임시 계정/행만 생성·정리한다. 운영 사용자 기록을 수정하지 않는다.
+- 인증 HTTP 검증: `scripts/verify-supabase-api.mjs`. 미인증·위조 신원 차단을 확인하며, 실제 로그인 검증은 별도의 Supabase 테스트 계정 쿠키가 필요합니다. 계정 이전·격리는 `scripts/test-account-migration.mjs`와 기존 엔진/API 테스트로 확인합니다.
+  - DB 통합 검사는 분리된 개발 DB의 합성 행만 생성·정리한다. HTTP 검사는 별도 계정 쿠키가 없으면 실제 회원 로그인 검사를 건너뛴다.
   - 인증·CAS·CSRF·재전송·식사·업무 일정·휴식 제외·미진행·다시 완료·취소·재조회를 확인한다.
 - 브라우저: 체험 데이터에서 주간 체크, 빠른 실제 확인, 일부 수행, 미진행, 취소, 요약과 모션을 검증한다.

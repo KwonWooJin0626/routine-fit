@@ -12,7 +12,7 @@ probability and the eligible pool's component scores on the server.
 
 ## Behavior and storage
 
-- `recommendation_profiles` is server-owned, scoped to the authenticated Clerk
+- `recommendation_profiles` is server-owned, scoped to the authenticated Supabase Auth
   user and deleted through the existing user-state foreign key cascade.
 - State writes, explicit add/remove/restore intents, and pet execution projections
   update learning in the same transaction. User-state row locking serializes
@@ -59,10 +59,7 @@ button is explicitly draggable; drag-image DOM is removed at the end/unmount.
 - `node scripts/test-engine.mjs`: ranking, bounded probabilities, learning,
   duplicate signals, cancellation/undo, exclusion and time constraints, retained
   routines, drag-image cell dimensions, and the existing regression suite.
-- `node --env-file=.env.local scripts/verify-recommendations.mjs`: development-only
-  Clerk -> HTTP -> Neon verification. Creates synthetic users, checks profile
-  persistence, removal/undo, 3/5 counts, audits, isolation/CSRF/CAS and cascade
-  cleanup; deletes only its own fixtures.
+- 인증 HTTP 검증: `scripts/verify-supabase-api.mjs`. 미인증·위조 신원 차단을 확인하며, 실제 로그인 검증은 별도의 Supabase 테스트 계정 쿠키가 필요합니다. 계정 이전·격리는 `scripts/test-account-migration.mjs`와 기존 엔진/API 테스트로 확인합니다.
 - `node scripts/test-pet-db.mjs`: pet transactions remain compatible with the new
   learning projection. Requires the new additive migration first.
 

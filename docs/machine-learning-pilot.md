@@ -61,7 +61,7 @@ The script compares existing rule scores, a logistic baseline, and a small regul
 D:/node.exe scripts/test-engine.mjs
 $env:ML_PYTHON='C:/Python314/python.exe'
 D:/node.exe scripts/verify-ml.mjs
-D:/node.exe --env-file=.env.local scripts/verify-recommendations.mjs
+D:/node.exe --env-file=.env.local scripts/verify-supabase-api.mjs
 ```
 
 The ML smoke check creates a clearly marked synthetic dataset under `outputs/ml-check`, exercises the insufficient-real-data path, trains LightGBM locally, compares native Python predictions against JavaScript (including split boundaries), and confirms that synthetic models cannot be loaded for production shadow comparison. Its metrics are pipeline test results only. The authenticated integration check uses synthetic development accounts and cleans up only its fixtures.

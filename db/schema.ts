@@ -1,4 +1,18 @@
-import { integer, pgTable, text } from "drizzle-orm/pg-core";
+import { integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+
+// Server-managed account migration ledger. Never writable from a browser payload.
+export const accountIdentities=pgTable("account_identities",{
+  authUserId:uuid("auth_user_id").primaryKey(),
+  dataOwnerId:text("data_owner_id").notNull().unique(),
+  previousOwnerId:text("previous_owner_id").unique(),
+  migratedAt:text("migrated_at"),
+}).enableRLS();
+export const accountRecoveryClaims=pgTable("account_recovery_claims",{
+  emailDigest:text("email_digest").primaryKey(),
+  sourceOwnerId:text("source_owner_id").notNull().unique(),
+  claimedBy:uuid("claimed_by"),
+  claimedAt:text("claimed_at"),
+}).enableRLS();
 
 export const userStates = pgTable("user_states", {
   userId: text("user_id").primaryKey(),

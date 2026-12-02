@@ -65,7 +65,6 @@ Neon 환경변수를 불러온 후, 전용 Supabase 프로젝트의 URL·publish
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | 전용 Supabase 프로젝트 URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 전용 Supabase 프로젝트 공개 키 |
-| `SUPABASE_LEGACY_ACCOUNT_LINKS` | 서버 전용 JSON. 확인된 Supabase 사용자 UUID를 기존 Neon 소유자 ID에 연결 |
 | `DATABASE_URL` | 서버 실행용 pooled 연결 |
 | `DATABASE_URL_UNPOOLED` | 스키마 마이그레이션용 direct 연결 |
 | `GOOGLE_VISION_API_KEY` | 선택적 OCR 키. 없으면 수동 입력 사용 |
@@ -78,7 +77,7 @@ Neon 환경변수를 불러온 후, 전용 Supabase 프로젝트의 URL·publish
 1. Google Auth Platform에서 External·Testing과 테스트 사용자를 설정합니다. Data Access에는 `openid`, `userinfo.email`, `userinfo.profile` 범위를 사용합니다.
 2. Web application 클라이언트를 만듭니다. 개발 origin에는 `http://127.0.0.1:5173`을 입력하고, Authorized redirect URI에는 Supabase의 Google 공급자 화면에 표시된 콜백 주소를 그대로 입력합니다.
 3. Supabase Authentication → Providers → Google에 Client ID와 Secret을 입력합니다. URL Configuration에는 개발 복귀 주소 `http://127.0.0.1:5173/auth/callback`과 사용할 고정 미리보기·운영 복귀 주소를 등록합니다.
-4. 운영 전환 전, 기존 계정에 기록이 있는 사용자에게 기존 계정과 새 Google 계정의 소유권을 각각 확인합니다. 확인된 Supabase 사용자 UUID와 기존 Neon 소유자 ID를 `SUPABASE_LEGACY_ACCOUNT_LINKS`에 일대일로 등록하고, 미리보기에서 기존 기록을 복원해 확인합니다. 신규 사용자에게는 Supabase UUID가 소유자 ID로 사용됩니다.
+4. 계정과 데이터 소유자는 Supabase UUID를 사용합니다. 이전 기록은 서버 전용 이전 원장으로 검증·이관하며 런타임 환경변수로 다른 소유자를 지정하지 않습니다. 미연결 기록의 복구는 이전 시 확인된 이메일과 Supabase에서 인증된 이메일이 일치할 때만 허용하며, 양쪽에 데이터가 있으면 덮어쓰지 않습니다. 절차와 접근 권한은 [인증·계정 이전 검토](docs/auth-account-cutover.md)를 참고하세요.
 
 Google의 Client Secret은 Supabase 공급자 설정에 입력합니다. 프로젝트 URL과 publishable key는 로컬 환경 및 Vercel에 등록합니다. [Supabase Google 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
 
@@ -88,7 +87,7 @@ Google의 Client Secret은 Supabase 공급자 설정에 입력합니다. 프로�
 2. Supabase Authentication → Providers → Custom OAuth Providers에서 Auto-discovery (OIDC) 공급자를 만듭니다. 공급자 식별자는 `custom:naver`, Issuer는 `https://nid.naver.com`입니다. 네이버 Client ID와 Client Secret으로 등록하고, 이메일 없는 로그인을 허용합니다(`email_optional: true`). Scope는 `openid`, PKCE는 활성화합니다.
 3. 공급자가 연결되면 앱의 서버 환경에 `SUPABASE_NAVER_ENABLED=true`를 설정합니다. Google과 같은 앱 복귀 주소 `/auth/callback`을 사용합니다.
 
-처음 네이버로 로그인한 계정에는 자체 기록을 저장합니다. 기존 Google·Clerk 기록을 연결하려면 두 계정의 소유권 확인이 필요합니다.
+처음 네이버로 로그인한 계정에는 자체 기록을 저장합니다. 기존 Google·Supabase Auth 기록을 연결하려면 두 계정의 소유권 확인이 필요합니다.
 
 ## 검증
 
@@ -109,17 +108,16 @@ GPT/LLM은 연결하지 않습니다. 제품 판매 문구가 아닌 NIH ODS·NC
 
 iHerb 공식 카탈로그·성분표·가격·재고 API 권한은 미확인입니다. 현재 외부 링크는 명시적으로 **유형 검색**이며, 조건에 적합하다고 검증된 실제 상품 추천이 아닙니다. 정식 상품 비교는 승인된 피드/재사용 권한과 SKU별 라벨 검토 후 별도로 연결해야 합니다. 조회·계획·클릭을 실제 섭취·구매로 기록하지 않습니다.
 챕터 전환 때만 세로 스크롤을 초기화하며 입력·체크·상세 펼치기에서는 위치를 유지합니다. 팝업은 팝업 내부를, 메뉴·계획 단계는 문서도 함께 초기화합니다.
-기존 Clerk 기반 `scripts/verify-*.mjs`의 인증 통합 검사는 이전 배포 검증용입니다. Supabase로 전환할 때는 미리보기에서 실제 Google 로그인과 Neon 기록 복원을 확인하세요.
-배포 환경에서도 Clerk 세션 → Vercel API → 운영용 Neon DB 저장·복원을 합성 계정으로 확인했습니다.
-검증용 합성 계정과 기록은 검증 후 삭제했습니다. 사용자의 실제 Gmail 로그인/가입 완료는 별도 확인이 필요합니다.
+- 인증 HTTP 검증: `scripts/verify-supabase-api.mjs`. 미인증·위조 신원 차단을 확인하며, 실제 로그인 검증은 별도의 Supabase 테스트 계정 쿠키가 필요합니다. 계정 이전·격리는 `scripts/test-account-migration.mjs`와 기존 엔진/API 테스트로 확인합니다.
+운영 API의 미인증·위조 신원 차단과 개발 DB의 실제 저장·복원·계정 이전을 구분해 검사합니다. 실제 Google·네이버 로그인 완료와 회원 세션 검증 범위는 검증 결과에 별도로 기록합니다.
 
 개발 통합 검증은 로컬 서버와 별도 개발 DB, `.env.production.local`이 준비된 경우에만 명시적으로 실행합니다:
 
 ```sh
-node --env-file=.env.local scripts/verify-integration.mjs
+node --env-file=.env.local scripts/verify-supabase-api.mjs
 ```
 
-이 스크립트는 Clerk 개발 인스턴스에서만 합성 계정을 만들고 자신이 만든 계정/기록만 정리합니다.
+이 스크립트는 계정을 생성하거나 데이터를 수정하지 않습니다. 별도로 준비한 Supabase 테스트 계정 쿠키가 있으면 회원 요청 검사도 수행합니다.
 운영 의존성 감사는 취약점 0개입니다. 개발 전용 Drizzle Kit의 하위 esbuild 관련 moderate 경고는 남아 있으며,
 해당 도구의 외부 공개 개발 서버는 실행하지 않습니다. 강제 다운그레이드는 적용하지 않았습니다.
 
@@ -139,8 +137,8 @@ node --env-file=.env.local scripts/verify-integration.mjs
 
 - Vercel 팀 `k53952684-7853`, 프로젝트 `routine-fit`을 사용합니다. 배포 전 `vercel project inspect --non-interactive`로 확인하세요.
 - `vercel.json`은 Next.js 프레임워크와 Singapore Functions 리전을 지정합니다.
-- 현재 Clerk 키는 **개발 인스턴스**입니다. 테스트/MVP용이며 실제 운영은 도메인과 Clerk production 인스턴스 설정 후 전환해야 합니다.
-- Clerk 운영 인스턴스 전환 시 개발 사용자 ID와 달라질 수 있으므로 계정별 데이터 이전 계획도 필요합니다.
+- 전용 Supabase Auth 프로젝트와 허용된 로그인 복귀 주소를 사용합니다. publishable key와 서버용 비밀키를 구분합니다.
+- 인증 프로젝트를 변경하면 UUID도 달라질 수 있으므로 먼저 계정별 소유권을 확인하고 기록 이전을 검증해야 합니다.
 - OCR API 키는 아직 별도로 구성해야 합니다. InBody 수동 입력은 키 없이 사용 가능합니다.
 - iHerb 연동은 외부 구매 링크이며 결제 API나 공식 제휴가 구현됐다는 의미가 아닙니다.
 - 공개 Git에는 소스·스키마·합성 테스트만 포함합니다. 환경변수, 인증 토큰, 사용자 건강정보와 원본 이미지는 제외합니다.

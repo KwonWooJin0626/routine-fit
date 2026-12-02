@@ -30,4 +30,4 @@
 
 `tests/planner-todos.test.tsx`: 제목만 추가, 선택 설정, 연결·다중 배치·완료 구분·삭제 범위, 중복/3중 중복/휴식/자정/반복, 구조 검증, 점유 시간, 루틴 배치, 계정 저장 왕복.
 
-`scripts/verify-todo-overlap.mjs`: 개발 Clerk 임시 사용자 → HTTP API → 별도 개발 Neon → 복원, 중복 전체 계획 생성, 체크만 저장, CAS/CSRF/잘못된 연결 확인. 운영 사용자 데이터는 수정하지 않는다.
+- 인증 HTTP 검증: `scripts/verify-supabase-api.mjs`. 미인증·위조 신원 차단을 확인하며, 실제 로그인 검증은 별도의 Supabase 테스트 계정 쿠키가 필요합니다. 계정 이전·격리는 `scripts/test-account-migration.mjs`와 기존 엔진/API 테스트로 확인합니다.

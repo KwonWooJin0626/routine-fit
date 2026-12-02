@@ -27,14 +27,15 @@ test("인증 없는 요청과 방문자가 위조한 사용자 헤더는 데이�
   assert.equal((await handlers.GET()).status, 401);
   const forged = request({ state, revision: 0, userId: "victim" });
   forged.headers.set("oai-authenticated-user-id", "victim");
-  forged.headers.set("x-clerk-user-id", "victim");
+  forged.headers.set("x-user-id", "victim");
   assert.equal((await handlers.PUT(forged)).status, 401);
   assert.equal(rows.size, 0);
 });
 test("저장·복원·수정은 세션 소유자만 사용하고 오래된 revision은 거절한다", async () => {
   const { handlers, login, rows } = setup(); login("user-a");
   assert.deepEqual(await (await handlers.GET()).json(), { state: null, revision: 0 });
-  assert.equal((await handlers.PUT(request({ state, revision: 0, userId: "user-b" }))).status, 200);
+  assert.equal((await handlers.PUT(request({ state, revision: 0, userId: "user-b" }))).status, 400);
+  assert.equal((await handlers.PUT(request({ state, revision: 0 }))).status, 200);
   assert.equal(rows.has("user-b"), false);
   assert.equal((await (await handlers.GET()).json()).state.answers.name, state.answers.name);
   assert.equal((await handlers.PUT(request({ state, revision: 0 }))).status, 409);
