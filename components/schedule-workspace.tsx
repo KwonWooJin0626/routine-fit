@@ -31,6 +31,9 @@ import { calendarSegments,type CalendarSegment } from "@/lib/planner-overlap";
 import { plannerSwatch as swatch,type CategoryColors } from "@/lib/planner-colors";
 import { PlannerCategoryColors } from "./planner-category-colors";
 import { toggleTodo } from "@/lib/planner-todos";
+import { applyTimeEdit, timeEditConflicts, type TimeEdit, type TimeEditScope } from "@/lib/planner-time-edit";
+import { usePlannerTimeDrag } from "./use-planner-time-drag";
+import { PlannerTimeChangeDialog } from "./planner-time-change-dialog";
 
 export type PlannerMark="done"|"partial"|"skipped"|"clear"|"edit";
 type Seed={todo?:PlannerTodo;ranges?:PlacementRange[];date:string;start:string;end:string;category?:PlannerBlock["category"];template?:PlannerTemplate;block?:PlannerBlock};
@@ -61,7 +64,10 @@ export function ScheduleWorkspace({state,executionRecords,busy,onSave,onGenerate
   const [selection,setSelection]=useState<{date:string;start:number;end:number}|null>(null);
   const [dragTemplate,setDragTemplate]=useState<string|null>(null);
   const [placement,setPlacement]=useState<{category:PlannerBlock["category"];template?:PlannerTemplate;todo?:PlannerTodo;ranges:PlacementRange[]}|null>(null);
-  const compact=!fullTime&&!placement;
+  const [timeEditing,setTimeEditing]=useState(false),[timeHint,setTimeHint]=useState("");
+  const [timeDraft,setTimeDraft]=useState<{edit:TimeEdit;block:PlannerBlock}|null>(null),[timeSaving,setTimeSaving]=useState(false);
+  const timeSaveLock=useRef(false);
+  const compact=!fullTime&&!placement&&!timeEditing;
   const drag=useRef<{date:string;start:number}|null>(null),didDrag=useRef(false),scroller=useRef<HTMLDivElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
   useChapterScroll(scroller, `${mode}:${compact}:${selected}:${editorOpen}`, { focusHeading: false });
@@ -78,6 +84,28 @@ export function ScheduleWorkspace({state,executionRecords,busy,onSave,onGenerate
   const doneCount=occurrences.filter(o=>planner.records?.some(r=>r.blockId===o.block.id&&r.date===o.date&&r.status==="done")).length;
   const mark=async(b:PlannerBlock,date:string,status:PlannerMark)=>{try{if(onRecord)await onRecord(b,date,status);else{if(status==="edit")return;const old=planner.records?.find(r=>r.blockId===b.id&&r.date===date);if(status==="clear"){if(old)await commit(recordOccurrence(planner,b,date,old.status,today));}else await commit(recordOccurrence(planner,b,date,status,today));}}catch(e){setNotice((e as Error).message);}};
   const commit=async(next:Planner,change?:PlannerChange)=>{setNotice("");const parsed=plannerSchema.safeParse(next);if(!parsed.success)throw new Error(parsed.error.issues[0].message);const conflicts=validatePlannerErrors(parsed.data);if(conflicts.length)throw new Error(conflicts.join("\n"));await onSave(parsed.data,change);};
+  const timeDrag=usePlannerTimeDrag({planner,compact,disabled:busy||timeSaving||!!placement||!!seed||!!timeDraft||dialogOpen,
+    context:`${mode}:${weekStart}:${selected}`,scroller,onExpand:()=>setTimeEditing(true),onNotice:setTimeHint,onDrop:requestTimeEdit});
+  const finishTimeEdit=()=>{timeDrag.cancel();setTimeEditing(false);setTimeDraft(null);};
+  useEffect(()=>{if(timeEditing&&!timeDrag.selected&&!timeDraft&&!timeSaving)setTimeEditing(false);},[timeEditing,timeDrag.selected,timeDraft,timeSaving]);
+  async function saveTimeEdit(edit:TimeEdit,scope:TimeEditScope,expected:PlannerBlock){
+    if(timeSaveLock.current)throw new Error("변경 내용을 저장하고 있어요. 잠시 기다려주세요.");
+    if(JSON.stringify(planner.blocks.find(b=>b.id===edit.blockId))!==JSON.stringify(expected))throw new Error("편집 중 일정이 변경됐어요. 취소한 뒤 다시 선택해주세요.");
+    timeSaveLock.current=true;setTimeSaving(true);
+    try{
+      const next=applyTimeEdit(planner,edit,scope,()=>crypto.randomUUID());
+      await commit(next);setUndo({planner,plans:state.days});finishTimeEdit();
+      setTimeHint(`${expected.title} · ${edit.targetDate} ${edit.start}–${edit.end==="00:00"?"24:00":edit.end}로 변경했어요.`);
+    }finally{timeSaveLock.current=false;setTimeSaving(false);}
+  }
+  function requestTimeEdit(edit:TimeEdit){
+    const block=planner.blocks.find(b=>b.id===edit.blockId);if(!block)return;
+    try{
+      const conflicts=timeEditConflicts(planner,edit,"date");
+      if(block.kind==="fixed"||conflicts.length){setTimeDraft({edit,block});return;}
+      void saveTimeEdit(edit,"date",block).catch(e=>{finishTimeEdit();setNotice(`변경을 저장하지 못해 원래 일정을 유지했어요. ${(e as Error).message}`);});
+    }catch(e){setNotice((e as Error).message);}
+  }
   const startNew=(value?:Partial<Seed>)=>{setNotice("");setPlacement(null);setSeed({date:selected,start:"09:00",end:"10:00",...value});};
   const beginPlacement=(category:PlannerBlock["category"],template?:PlannerTemplate,todo?:PlannerTodo)=>{
     setNotice("");setMobilePanel("calendar");setSeed(null);setMode("week");setEditorOpen(true);setFullTime(false);setPlacement({category,template,todo,ranges:[]});
@@ -157,7 +185,8 @@ export function ScheduleWorkspace({state,executionRecords,busy,onSave,onGenerate
       <section className="sp-calendar" aria-label="주간 및 하루 시간표">
         <header className="sp-toolbar"><div className="sp-date-nav"><button className="icon-button" disabled={!!placement} aria-label={mode==="week"?"이전 주":"이전 날짜"} onClick={()=>setSelected(addDate(selected,mode==="week"?-7:-1))}><ChevronLeft size={18}/></button><div><b>{mode==="week"?`${week[0].slice(5).replace("-",".")} – ${week[6].slice(5).replace("-",".")}`:dateTitle(selected)}</b><small>{selected.slice(0,4)} · 한국 시간 기준</small></div><button className="icon-button" disabled={!!placement} aria-label={mode==="week"?"다음 주":"다음 날짜"} onClick={()=>setSelected(addDate(selected,mode==="week"?7:1))}><ChevronRight size={18}/></button><button className="sp-today" disabled={!!placement} onClick={()=>setSelected(today)}>오늘</button></div></header>
         <div className="sp-time-view"><div className="sp-view-switch" role="group" aria-label="시간대 표시 방식"><button disabled={!!placement} aria-pressed={!compact} onClick={()=>setFullTime(true)}>전체 시간 · 계획 편집</button><button disabled={!!placement} aria-pressed={compact} onClick={()=>setFullTime(false)}>빈 시간 숨기기 · 정리 보기</button></div><p id="sp-time-view-help">{compact?`이 주 7일 모두 비어 있는 시간대를 30분 단위로 숨겼어요. 생략 ${gaps.reduce((n,r)=>n+r.until-r.from,0)/60}시간 · 하루 보기에도 같은 주의 시간축을 사용해요.`:"00:00–24:00의 모든 시간을 표시해요. 빈칸을 드래그해 일정을 추가할 수 있어요."}</p></div>
-        <div className="sp-calendar-actions"><span><GripVertical size={15}/>{compact?"일정을 누르면 수정할 수 있어요. 드래그·끌어놓기는 전체 시간에서 가능해요.":"시간을 드래그하거나 블록을 끌어 놓으세요."}</span><button className="button secondary" disabled={busy||!!placement} onClick={()=>beginPlacement("study")}><Plus size={15}/>블록 추가</button></div>
+        <div className="sp-calendar-actions"><span id="sp-time-drag-help"><GripVertical size={15}/>일정은 꾹 눌러 이동 · 위아래 손잡이로 시간 조절 · 짧게 누르면 상세 설정</span><button className="button secondary" disabled={busy||timeSaving||!!placement||!!timeDrag.selected} onClick={()=>beginPlacement("study")}><Plus size={15}/>블록 추가</button></div>
+        {(timeDrag.selected||timeHint||timeSaving)&&<div className="sp-time-edit-bar" role="status"><span>{timeSaving?"시간 변경을 저장하고 있어요…":timeHint||"블록을 끌어 이동하거나 위·아래 손잡이로 시간을 조절하세요."}</span>{timeDrag.selected&&<><button type="button" className="text-link" disabled={busy||timeSaving} onClick={()=>{const b=planner.blocks.find(b=>b.id===timeDrag.selected?.id);if(b){const date=timeDrag.selected!.date;finishTimeEdit();openBlock(b,date);}}}>시간 직접 입력</button><button type="button" className="text-link" disabled={busy||timeSaving} onClick={()=>{finishTimeEdit();setTimeHint("");}}>편집 마치기</button></>}</div>}
         {placement&&<BlockPlacementPanel title={placement.todo?.title??placement.template?.title??plannerCategories[placement.category]} ranges={placement.ranges} selected={selected} busy={busy} onChange={ranges=>setPlacement(p=>p?{...p,ranges}:p)} onCancel={()=>{setPlacement(null);setNotice("");}} onContinue={()=>{const r=placement.ranges[0];if(r){setNotice("");setSeed({...r,category:placement.category,template:placement.template,todo:placement.todo,ranges:placement.ranges});}}}/>}
         <div className={`sp-scroll ${compact?"compact":""} ${placement?"is-selecting":""}`} ref={scroller} aria-describedby="sp-time-view-help"><div className={`sp-grid ${mode}`}>
           <div className="sp-grid-head"><span>시간</span>{dates.map(date=><button key={date} className={`${date===today?"today":""} ${date===selected?"selected":""}`} disabled={!!placement} onClick={()=>{setSelected(date);setMode("day");}} aria-label={`${date} 하루 계획 보기`}><small>{weekdayNames[weekday(date)]}</small><b>{Number(date.slice(8))}</b></button>)}</div>
@@ -166,7 +195,9 @@ export function ScheduleWorkspace({state,executionRecords,busy,onSave,onGenerate
             {compact?gridRows.filter(r=>r.kind==="slot").map(r=><div key={r.from} className="sp-compact-slot" style={{top:r.top,height:r.height}} aria-hidden="true"/>):Array.from({length:48},(_,i)=><button key={i} tabIndex={-1} className="sp-slot" aria-label={`${date} ${toTime(i*30)} 블록 추가`} onClick={()=>{if(didDrag.current){didDrag.current=false;return;}selectRange({date,start:toTime(i*30),end:toTime((i+1)*30)});}}/>)}
             {placement?.ranges.filter(r=>r.date===date).map((r,i)=>{const from=toMinutes(r.start),duration=(toMinutes(r.end)-from+1440)%1440;return <div key={i} className="sp-selected-range" style={{top:from*.8,height:Math.min(duration,1440-from)*.8}}>{r.start}–{r.end}<small>선택됨</small></div>;})}
             {selection?.date===date&&<div className="sp-selection" style={{top:Math.min(selection.start,selection.end)*24,height:(Math.abs(selection.end-selection.start)+1)*24}}>{toTime(Math.min(selection.start,selection.end)*30)}–{toTime((Math.max(selection.start,selection.end)+1)*30)}</div>}
-            <PlannerCalendarBlocks executionRecords={executionRecords??state.activityJournal?.records} key={date} planner={planner} date={date} today={today} rows={gridRows} busy={busy} selecting={!!placement} onEdit={openBlock} onMark={(b,d,status)=>void mark(b,d,status)} onCompleteTodo={completeTodo}/>
+            <PlannerCalendarBlocks executionRecords={executionRecords??state.activityJournal?.records} key={date} planner={planner} date={date} today={today} rows={gridRows} busy={busy||timeSaving} selecting={!!placement} onEdit={openBlock} onMark={(b,d,status)=>void mark(b,d,status)} onCompleteTodo={completeTodo}
+              timeControls={{selected:timeDrag.selected,dragging:!!timeDrag.preview,onStart:timeDrag.start,onSelect:timeDrag.select,consumeClick:timeDrag.consumeClick}}/>
+            {timeDrag.preview?.targetDate===date&&<div className="sp-time-drag-ghost" aria-hidden="true" style={{top:toMinutes(timeDrag.preview.start)*.8,height:timeDrag.preview.minutes*.8}}><b>{planner.blocks.find(b=>b.id===timeDrag.preview?.blockId)?.title}</b><span>{date} · {timeDrag.preview.start}–{timeDrag.preview.end==="00:00"?"24:00":timeDrag.preview.end}</span><small>{timeDrag.preview.minutes}분</small></div>}
 
           </div>)}{compact&&gaps.map(r=><div key={r.from} className="sp-time-gap" style={{top:r.top,height:r.height}}><span>{axisTime(r.from)}–{axisTime(r.until)} · 빈 시간 생략</span></div>)}</div>
         </div>{emptyWeek&&<div className="sp-compact-empty"><CalendarDays size={24}/><b>이번 주에 등록된 일정이 없어요.</b><p>일정을 추가하면 필요한 시간대만 모아서 보여드려요.</p><button className="button secondary" onClick={()=>setFullTime(true)}>전체 시간에서 계획 만들기</button></div>}</div>
@@ -190,6 +221,7 @@ export function ScheduleWorkspace({state,executionRecords,busy,onSave,onGenerate
     {overlapMemo&&<OverlapDialog executionRecords={executionRecords??state.activityJournal?.records} segment={calendarSegments(planner,overlapMemo.date).find(s=>s.from===overlapMemo.segment.from&&s.until===overlapMemo.segment.until)??overlapMemo.segment} date={overlapMemo.date} today={today} planner={planner} busy={busy} onClose={()=>setOverlapMemo(null)} onEdit={(b,d)=>{setOverlapMemo(null);openBlock(b,d);}} onMark={(b,d,status)=>{setOverlapMemo(null);void mark(b,d,status);}} onCompleteTodo={completeTodo}/>}
     {showColors&&<PlannerCategoryColors planner={planner} busy={busy} onClose={()=>setShowColors(false)} onSave={async colors=>{await commit({...planner,categoryColors:colors});setUndo({planner});}}/>}
     {previewDate&&<RoutinePreviewDialog key={previewDate} recommendationMemory={recommendationMemory} state={state} date={previewDate} today={today} onClose={()=>setPreviewDate(null)}/>}
+    {timeDraft&&<PlannerTimeChangeDialog planner={planner} block={timeDraft.block} edit={timeDraft.edit} busy={busy||timeSaving} onClose={()=>{finishTimeEdit();setTimeHint("변경을 취소하고 원래 일정을 유지했어요.");}} onConfirm={scope=>saveTimeEdit(timeDraft.edit,scope,timeDraft.block)}/>}
     {editing&&<BlockEditDialog planner={planner} target={editing} busy={busy} onClose={()=>setEditing(null)} onConfirm={async request=>{await commit(applyBlockEdit(planner,request),{edit:request});setUndo({planner,plans:state.days});setEditing(null);setNotice("");}}/>}
     {removal&&<BlockRemovalDialog planner={planner} target={removal} busy={busy} onClose={()=>setRemoval(null)} onConfirm={async request=>{await commit(applyBlockRemoval(planner,request),{remove:request});setUndo({planner,plans:state.days});setRemoval(null);setNotice("");}}/>}
     {todoEditor&&<PlannerTodoEditor key={todoEditor.todo.id} {...todoEditor} planner={planner} busy={busy} onSave={saveTodo}

@@ -12,6 +12,7 @@ import { conditionSummary, MAX_DAILY_ROUTINES, routineSourceLabel } from "@/lib/
 import { CustomRoutineDialog, RoutineBuilder } from "./routine-builder";
 import { guidanceForRoutine } from "@/lib/routine-guidance";
 import { RoutineGuidance } from "./routine-guidance";
+import { plannerTimeExecution,plannerTimeRecord } from "@/lib/planner-time-edit";
 import { MediaProvider,MediaSettings,RoutineMedia } from "./media-recommendations";
 import { MLLearningStatus } from "./ml-learning-status";
 import type { MediaProfile } from "@/lib/media";
@@ -277,13 +278,13 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   }
   async function plannerExecution(block:PlannerBlock,date:string,value:PlannerMark){
     if(!state?.planner||date>today)throw Error("미래 일정은 실제 수행으로 기록할 수 없어요.");
-    const source={kind:"planner" as const,id:block.id,date},existing=executionFor(activityDoc,source);
+    const source={kind:"planner" as const,id:block.id,date},existing=plannerTimeExecution(activityDoc.records,block,date);
     if(value==="clear"||value==="skipped"){
       if(existing)await petCommand({action:"cancel",id:existing.id,...(value==="skipped"?{replacementStatus:"skipped" as const}:{})});
-      else {const previous=state.planner.records?.find(r=>r.blockId===block.id&&r.date===date);if(value==="skipped") {if(previous?.status!=="skipped")await savePlanner(recordOccurrence(state.planner,block,date,"skipped",today));}else if(previous)await savePlanner(recordOccurrence(state.planner,block,date,previous.status,today));}
+      else {const previous=plannerTimeRecord(state.planner,block,date),relocated=previous&&(previous.blockId!==block.id||previous.date!==date),base=relocated?{...state.planner,records:state.planner.records?.filter(r=>r!==previous)}:state.planner;if(value==="skipped") {if(previous?.status!=="skipped")await savePlanner(recordOccurrence(base,block,date,"skipped",today));}else if(previous)await savePlanner(relocated?base:recordOccurrence(base,block,date,previous.status,today));}
       return;
     }
-    if(existing){if(value==="done"&&state.planner.records?.some(r=>r.blockId===block.id&&r.date===date&&r.status==="done")){await petCommand({action:"cancel",id:existing.id});return;}editExecution(existing);if(value!=="edit")setExecution(old=>old?{...old,status:value}:old);return;}
+    if(existing){if(value==="done"&&plannerTimeRecord(state.planner,block,date)?.status==="done"){await petCommand({action:"cancel",id:existing.id});return;}editExecution(existing);if(value!=="edit")setExecution(old=>old?{...old,status:value}:old);return;}
     const planned=plannerExecutionTimes(block,date);
     setExecution({source,title:block.title,type:blockEffect(block),minutes:Math.max(1,Math.round(executionMinutes(planned))),status:value==="partial"||(value==="edit"&&state.planner.records?.some(r=>r.blockId===block.id&&r.date===date&&r.status==="partial"))?"partial":"done",planned,detailed:value==="partial",end:planned.end});
   }
