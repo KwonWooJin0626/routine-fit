@@ -1,4 +1,6 @@
 "use client";
+import { CompanionProgress } from "./companion-progress";
+import type { LifeBurdenSettings } from "@/lib/life-burden-model";
 import { syncTodoRecordTitles } from "@/lib/todo-title-sync";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { Activity, ArrowDown, ArrowRight, ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Check, CheckCheck, ChevronLeft, ChevronRight, CircleHelp, Clock3, Coffee, Download, Dumbbell, ExternalLink, FileText, Heart, LayoutDashboard, Leaf, LoaderCircle, LogOut, Menu, Moon, PawPrint, Plus, RefreshCw, ScanLine, Settings, ShieldCheck, Sparkles, Sun, Target, Trash2, Upload, X } from "lucide-react";
@@ -146,6 +148,11 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
     const parsed=stateSchema.safeParse(next); if(!parsed.success) throw new Error("입력값을 확인해주세요. 일부 데이터가 올바르지 않아요.");
     if (!demo) { const data = await api("/api/state",{method:"PUT",body:JSON.stringify({state:parsed.data,revision,intent})}); setRevision(data.revision); }
     setState(parsed.data);recommendations.saved(state,parsed.data,intent); if(message)setToast(message);
+  }
+  async function saveLifeBurden(lifeBurden:LifeBurdenSettings){
+    if(!state||saving.current)throw Error("저장이 끝난 뒤 다시 시도해주세요.");
+    saving.current=true;setBusy(true);
+    try{await persist({...state,lifeBurden});}finally{saving.current=false;setBusy(false);}
   }
   async function perform(action:()=>Promise<void>) {
     if(saving.current)return; saving.current=true;setBusy(true);setError("");
@@ -375,7 +382,7 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
 
       {viewGroup(view)==="analysis"&&<><div className="space-tabs" role="group" aria-label="성장 메뉴"><button aria-pressed={view==="analysis"} onClick={()=>go("analysis")}>생활패턴 분석</button><button aria-pressed={view==="report"} onClick={()=>go("report")}>주간 돌아보기</button></div>{view==="report"&&<Input label="성장 기록 기준 날짜 · 월~일" type="date" value={growthDate} onChange={v=>{if(/^\d{4}-\d{2}-\d{2}$/.test(v))setGrowthDate(v);}}/>}</>}
       {viewGroup(view)==="settings"&&<div className="space-tabs" role="group" aria-label="내 정보 메뉴">{([["settings","기본·목표"],["inbody","신체 기록"]] as const).map(([id,label])=><button key={id} aria-pressed={view===id} onClick={()=>go(id)}>{label}</button>)}</div>}
-      {view==="dog"&&<PetHome pet={pet.result} busy={busy} loading={pet.loading} error={pet.error} onCommand={petCommand} onRecord={setExecution} onCheckin={()=>open("checkin")} onSettings={()=>go("settings")}/>}
+      {view==="dog"&&<><PetHome pet={pet.result} busy={busy} loading={pet.loading} error={pet.error} onCommand={petCommand} onRecord={setExecution} onCheckin={()=>open("checkin")} onSettings={()=>go("settings")}/>{pet.result?.document&&<CompanionProgress app={state} pet={pet.result} busy={busy} onSave={saveLifeBurden} onEdit={editExecution}/>}</>}
       {quickCheck&&(view==="today"||view==="planner")&&<div className="quick-check-saved" role="status"><span><ExecutionState confirmed={false}/> {quickCheck.date} · {quickCheck.title} · 실제 시간을 확인하면 분석과 선택한 강아지에 반영돼요.</span><button className="text-link" disabled={busy} onClick={()=>{if(quickCheck.kind==="routine"){const r=state.days.find(d=>d.date===quickCheck.date)?.routines.find(r=>r.id===quickCheck.id);if(r)routineExecution(r,"done",quickCheck.date);}else{const b=state.planner?.blocks.find(b=>b.id===quickCheck.id);if(b)void plannerExecution(b,quickCheck.date,"edit").catch(e=>setError(e.message));}setQuickCheck(null);}}>실제 시간도 기록</button><button className="text-link" disabled={busy} onClick={()=>{if(quickCheck.kind==="routine")void perform(async()=>{const targetDay=state.days.find(d=>d.date===quickCheck.date);if(!targetDay)return;const statuses={...targetDay.statuses};if(quickCheck.previous)statuses[quickCheck.id]=quickCheck.previous;else delete statuses[quickCheck.id];await saveDay({...targetDay,statuses},"완료 체크를 되돌렸어요.");setQuickCheck(null);});else{const b=state.planner?.blocks.find(b=>b.id===quickCheck.id);if(b)void savePlanner(recordOccurrence(state.planner!,b,quickCheck.date,quickCheck.previous??"done",today)).then(()=>setQuickCheck(null)).catch(e=>setError(e.message));}}}>되돌리기</button><button className="icon-button" aria-label="완료 안내 닫기" onClick={()=>setQuickCheck(null)}><X size={15}/></button></div>}
       {executionNotice&&(view==="today"||view==="planner"||view==="dog")&&<div className="execution-result" role="status"><div><ExecutionState confirmed/><p>{executionNotice}</p><small>실제 수행 기록을 반영했어요. 성장은 활동 종류·실제 시간·하루 한도에 따라 달라져요.</small></div><button className="text-link" onClick={()=>{setExecutionNotice(null);go("dog");}}>강아지 상태 보기</button><button className="icon-button" aria-label="실천 반영 안내 닫기" onClick={()=>setExecutionNotice(null)}><X size={15}/></button></div>}
       {view==="settings"&&<details className="panel style-settings"><summary>하루를 시작하는 방식</summary><PlanningStyleChoice value={a!.planningStyle} busy={busy} onChange={setPlanningStyle}/></details>}

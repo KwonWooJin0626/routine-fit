@@ -7,7 +7,7 @@ export function routineEffect(r:Routine,_answers:Answers):EffectType{
   if(r.activity){const d=r.activity.domain;if(d==="exercise")return "exercise";if(d==="study")return "study";if(d==="reading")return "leisure";if(d==="rest")return "rest";if(d==="language"||d==="career")return "growth";}
   return r.category==="move"?"exercise":r.category==="sleep"?"rest":"none";
 }
-export function blockEffect(b:PlannerBlock):EffectType{return b.petActivity??({study:"study",work:"work",task:"study",meal:"meal",growth:"growth",exercise:"exercise",social:"social",rest:"rest"} as const)[b.category];}
+export function blockEffect(b:PlannerBlock):EffectType{return b.petActivity??({study:"study",work:"work",task:"study",meal:"meal",growth:"growth",exercise:"exercise",social:"social",rest:"rest",commute:"commute"} as const)[b.category];}
 export function plannerExecutionTimes(b:PlannerBlock,date:string){
   const start=new Date(`${date}T${b.start}:00+09:00`).toISOString();
   const minute=(t:string)=>Number(t.slice(0,2))*60+Number(t.slice(3));

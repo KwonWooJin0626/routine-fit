@@ -16,12 +16,13 @@ export function ExecutionConfirmDialog({draft,document,companion=true,currentFul
   const [end,setEnd]=useState(draft.requireTime?"":koreanInput(initialEnd)),[start,setStart]=useState(koreanInput(initialStart)),[useRange,setUseRange]=useState(!!old||!!draft.fixedSleep);
   const mealDate=old?koreanInput(old.end).slice(0,10):draft.source.date;
   const [mealTime,setMealTime]=useState(()=>draft.requireTime?"":koreanInput(initialEnd).slice(11));
+  const [mealMinutes,setMealMinutes]=useState(String(old?.mealMinutes??""));
   const [customMinutes,setCustomMinutes]=useState(()=>!durationPresets.includes(Number(minutes)));
   const [fullness,setFullness]=useState<30|60|80|undefined>(old?.fullness),[intensity,setIntensity]=useState(old?.intensity??"moderate"),[linkTo,setLinkTo]=useState(""),[error,setError]=useState("");
   const [mental,setMental]=useState(String(old?.burden?.actual?.mental??""));
   const [physical,setPhysical]=useState(String(old?.burden?.actual?.physical??""));
   const burdenOptions={"":"미입력",1:"1 · 낮음",2:"2",3:"3 · 보통",4:"4",5:"5 · 높음"};
-  const snapshot=JSON.stringify({title,type,minutes,end,start,useRange,mealTime,fullness,intensity,linkTo,mental,physical});
+  const snapshot=JSON.stringify({title,type,minutes,end,start,useRange,mealTime,mealMinutes,fullness,intensity,linkTo,mental,physical});
   const [original]=useState(snapshot),[discard,setDiscard]=useState(false);const dirty=snapshot!==original;
   const close=()=>{if(busy)return;if(dirty)setDiscard(true);else onClose();};
   async function submit(){try{
@@ -32,9 +33,10 @@ export function ExecutionConfirmDialog({draft,document,companion=true,currentFul
     if(!title.trim())throw Error("활동 이름을 입력해주세요.");
     if(type==="meal"&&!fullness)throw Error("실제로 먹은 식사량을 선택해주세요.");
     if(type!=="meal"&&(!Number.isFinite(Date.parse(begin))||Date.parse(begin)>=Date.parse(finish)))throw Error("실제 수행 구간을 확인해주세요.");
+    if(type==="meal"&&mealMinutes&&(!Number.isInteger(Number(mealMinutes))||Number(mealMinutes)<1||Number(mealMinutes)>180))throw Error("식사 시간은 1~180분으로 입력해주세요.");
     const scheduled=old??draft.planned;
     const breaks=type!=="meal"&&scheduled?.breaks&&begin===scheduled.start&&finish===scheduled.end?scheduled.breaks:undefined;
-    const record={title:title.trim(),type,start:begin,end:finish,intensity,burden:type==="meal"?undefined:{actual:{mental:mental?Number(mental):undefined,physical:physical?Number(physical):undefined}},fullness:type==="meal"?fullness:undefined,breaks,source:draft.source,status:draft.status??old?.status??"done",...(linkTo?{linkTo}:{})};
+    const record={title:title.trim(),type,start:begin,end:finish,intensity,burden:type==="meal"?undefined:{actual:{mental:mental?Number(mental):undefined,physical:physical?Number(physical):undefined}},fullness:type==="meal"?fullness:undefined,mealMinutes:type==="meal"&&mealMinutes?Number(mealMinutes):undefined,breaks,source:draft.source,status:draft.status??old?.status??"done",...(linkTo?{linkTo}:{})};
     await onSave(old?{action:"edit",id:old.id,record}:{action:"record",record});onClose();
   }catch(e){setError((e as Error).message);}}
   const choices=document.records.filter(r=>!r.cancelled&&r.type===type&&r.id!==old?.id);
@@ -47,6 +49,7 @@ export function ExecutionConfirmDialog({draft,document,companion=true,currentFul
         <fieldset><legend>실제로 먹은 식사량</legend><div className="choice-buttons">{([[30,"가볍게 · 30"],[60,"보통 · 60"],[80,"든든하게 · 80"]] as const).map(([v,label])=><button type="button" key={v} aria-pressed={fullness===v} onClick={()=>setFullness(v)}>{label}</button>)}</div></fieldset>
         <p className="pet-rule-note">포만감은 선택한 값으로 설정되고 분당 {PET_FULLNESS_DECAY_PER_MINUTE}씩 줄어요. 깨어 있는 시간 기준 60점은 4시간, 80점은 5시간 20분 뒤 0이 돼요. 30 이하이면 쉬는 표정이므로 ‘가볍게’는 잠깐 기뻐한 뒤 다시 쉬어요. 이 수치에 맞추려고 실제 식사량을 늘릴 필요는 없어요.</p>
         <Input label="실제 식사 시각 (한국 시간)" type="time" required value={mealTime} onChange={setMealTime} hint={`${mealDate} 기록`}/>
+        <Input label="식사한 시간 (분, 선택)" type="number" min={1} max={180} value={mealMinutes} onChange={setMealMinutes} hint="입력한 시간만 생활 부담에 반영해요. 비워두면 식사 시각·포만감만 기록해요."/>
       </>:<>
         <fieldset><legend>활동한 시간</legend>
           {!useRange&&<><div className="choice-buttons">{durationPresets.map(n=><button type="button" key={n} aria-pressed={!customMinutes&&minutes===String(n)} onClick={()=>{setCustomMinutes(false);setMinutes(String(n));}}>{n}분</button>)}<button type="button" aria-pressed={customMinutes} onClick={()=>setCustomMinutes(true)}>직접 입력</button></div>

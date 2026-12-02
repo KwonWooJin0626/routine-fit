@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-export const effectTypes=["study","work","exercise","growth","social","sleep","rest","leisure","none","meal"] as const;
-export const effectLabels:Record<EffectType,string>={study:"학업·공부",work:"업무",exercise:"운동",growth:"자기계발",social:"교류",sleep:"수면",rest:"휴식",leisure:"여가",none:"준비·생활 기록",meal:"식사"};
+export const effectTypes=["study","work","exercise","growth","social","sleep","rest","leisure","none","meal","commute"] as const;
+export const effectLabels:Record<EffectType,string>={study:"학업·공부",work:"업무",exercise:"운동",growth:"자기계발",social:"교류",sleep:"수면",rest:"휴식",leisure:"여가",none:"준비·생활 기록",meal:"식사",commute:"이동·통학"};
 export type EffectType=typeof effectTypes[number];
 export const PET_FULLNESS_DECAY_PER_MINUTE=.25;
 export const PET_SLEEP_FULLNESS_DECAY_PER_MINUTE=.1;
@@ -18,7 +18,7 @@ export const petBurdenSchema=z.object({planned:burdenPair.optional(),actual:burd
 export const executionInputSchema=z.object({
   title:z.string().trim().min(1).max(150),type:z.enum(effectTypes),start:z.string().datetime(),end:z.string().datetime(),
   intensity:z.enum(["light","moderate","high"]).default("moderate"),fullness:z.union([z.literal(30),z.literal(60),z.literal(80)]).optional(),
-  burden:petBurdenSchema.optional(),
+  burden:petBurdenSchema.optional(),mealMinutes:z.number().int().min(1).max(180).optional(),
   breaks:z.array(z.object({start:z.string().datetime(),end:z.string().datetime()}).strict()).max(5).optional(),
   source:petSourceSchema,status:z.enum(["done","partial"]).default("done"),linkTo:z.string().max(100).optional(),
 }).strict();
@@ -29,7 +29,7 @@ export const initialPetStats=():PetStats=>({stamina:80,maxStamina:100,stress:30,
 export type PetSeed={at:string;lastEvidenceAt:string;stats:PetStats};
 export type PetDocument={version:1;ruleVersion:"2026-10-pet-v1"|"2026-11-pet-v2";lifecycleId:string;adoptedAt:string;name:string;visible:boolean;reducedMotion:boolean;records:PetExecution[];seed:PetSeed;archivedCount:number;receipts:{key:string;hash:string}[]};
 export type PetEffect={id:string;title:string;type:EffectType;end:string;stamina:number;stress:number;fitnessXP:number;learningXP:number;requestedFitnessXP:number;fullness?:number};
-export type PetView={profile:{name:string;visible:boolean;reducedMotion:boolean;adoptedAt:string;archivedCount:number};stats:PetStats;baseState:"idle"|"tired";reasons:string[];evaluatedAt:string;changes:PetEffect[];todayFitnessXP:number;pausedByGap:boolean};
+export type PetView={profile:{name:string;visible:boolean;reducedMotion:boolean;adoptedAt:string;archivedCount:number};stats:PetStats;baseState:"idle"|"tired";reasons:string[];evaluatedAt:string;changes:PetEffect[];todayFitnessXP:number;pausedByGap:boolean;burden?:import("./life-burden").BurdenView};
 export type PetResult={document:PetDocument|null;view:PetView|null;revision:number;appRevision:number;reactionId?:string;duplicate?:boolean};
 export const petCommandSchema=z.discriminatedUnion("action",[
   z.object({action:z.literal("adopt"),name:z.string().trim().min(1).max(20)}).strict(),

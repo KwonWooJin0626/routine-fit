@@ -92,14 +92,17 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
       if(end>now.getTime()||end<earliest||start>end||end-start>24*3600000||(v.type!=="meal"&&start===end)||(v.type==="meal"&&(start!==end||!v.fullness)))throw new PetError("실제 시각·분량을 확인해주세요. 최근 90일의 기록만 정정할 수 있어요.");
       if(!validExecutionBreaks(v)||(v.type==="meal"&&v.breaks?.length))throw new PetError("쉬는 시간은 실제 수행 구간 안에 겹치지 않게 입력해주세요.");
       if(v.source.date>localDate(now))throw new PetError("미래 계획은 실제 수행으로 반영할 수 없어요.");
-      validateSource(app,v.source,v.type,sleep);
+      const oldRecord=cmd.action==="edit"?doc.records.find(r=>r.id===cmd.id&&!r.cancelled):undefined;
+      if(cmd.action==="edit"&&!oldRecord)throw new PetError("수정할 기록이 없거나 보관 기간이 지났어요.",404);
+      if(oldRecord&&!oldRecord.sources.some(s=>sourceKey(s)===sourceKey(v.source)))throw new PetError("원본 기록의 연결을 확인해주세요.",409);
+      // A saved fact stays editable after its plan is moved or removed. Sleep still
+      // requires its independently verified bed/wake records; new sources always validate.
+      if(!oldRecord||v.source.kind==="sleep")validateSource(app,v.source,v.type,sleep);
       if(v.source.kind==="sleep"){
         const bed=sleep.find(r=>r.sessionDate===v.source.date&&r.kind==="bed"),wake=sleep.find(r=>r.sessionDate===v.source.date&&r.kind==="wake");
         if(v.start!==bed?.actualAt||v.end!==wake?.actualAt)throw new PetError("수면 실제 시각을 새로 불러와주세요.",409);
       }
-      const sources=relatedSources(app,v.source),oldRecord=cmd.action==="edit"?doc.records.find(r=>r.id===cmd.id&&!r.cancelled):undefined;
-      if(cmd.action==="edit"&&!oldRecord)throw new PetError("수정할 기록이 없거나 보관 기간이 지났어요.",404);
-      if(oldRecord&&!oldRecord.sources.some(s=>sourceKey(s)===sourceKey(v.source)))throw new PetError("원본 기록의 연결을 확인해주세요.",409);
+      const sources=oldRecord?.sources??relatedSources(app,v.source);
       const linked=v.linkTo?doc.records.find(r=>r.id===v.linkTo&&!r.cancelled):undefined;
       if(v.linkTo&&!linked)throw new PetError("연결할 수행 기록을 다시 확인해주세요.",409);
       const occupied=doc.records.find(r=>!r.cancelled&&r.id!==oldRecord?.id&&r.id!==linked?.id&&r.sources.some(s=>sources.some(p=>sourceKey(p)===sourceKey(s))));
@@ -123,7 +126,7 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
           (v.type==="leisure"||v.type==="growth"||v.type==="study")&&routine?.activity?.domain==="reading"?"reading":v.type==="exercise"&&/산책|걷기|walk/i.test(v.title)?"walk":
           v.type==="exercise"&&/유산소|달리기|러닝|자전거|수영|cardio|running/i.test(v.title)?"cardio":undefined;
         if(todo&&v.title.length<=60){const previous=todo.title;todo.title=v.title;for(const linkedBlock of app.planner?.blocks??[])if(linkedBlock.todoId===todo.id&&linkedBlock.title===previous)linkedBlock.title=v.title;for(const entry of app.planner?.records??[])if(app.planner?.blocks.some(b=>b.id===entry.blockId&&b.todoId===todo.id)&&entry.title===previous)entry.title=v.title;}
-        const record:PetExecution={growthKind:oldRecord&&oldRecord.type===v.type?oldRecord.growthKind:growthKind,id:oldRecord?.id??input.key,title:v.title,type:v.type,start:v.start,end:v.end,intensity:v.intensity,burden,fullness:v.type==="meal"?v.fullness:undefined,breaks:v.breaks,status:v.status,sources:oldRecord?.sources??sources,cancelled:false,feeling:oldRecord?.feeling??"same",updatedAt:at};
+        const record:PetExecution={growthKind:oldRecord&&oldRecord.type===v.type?oldRecord.growthKind:growthKind,id:oldRecord?.id??input.key,title:v.title,type:v.type,start:v.start,end:v.end,intensity:v.intensity,burden,fullness:v.type==="meal"?v.fullness:undefined,mealMinutes:v.type==="meal"?v.mealMinutes:undefined,breaks:v.breaks,status:v.status,sources:oldRecord?.sources??sources,cancelled:false,feeling:oldRecord?.feeling??"same",updatedAt:at};
         doc.records=doc.records.filter(r=>r.id!==record.id);doc.records.push(record);changedId=record.id;
       }
     }

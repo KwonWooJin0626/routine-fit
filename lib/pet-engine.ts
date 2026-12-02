@@ -3,7 +3,7 @@ import { initialPetStats,PET_SLEEP_FULLNESS_DECAY_PER_MINUTE,PET_FULLNESS_DECAY_
 import { executionSegments } from "./pet-execution";
 
 const MINUTE=60000,DAY=86400000;
-export const petActivityRates:Record<EffectType,readonly [stamina:number,stress:number,learningXP:number,fitnessXP:number]>={study:[-3,5,5,0],work:[-4,8,4,0],exercise:[-8,5,0,6],growth:[-2,2,4,0],social:[-3,-3,0,0],sleep:[4,-2,0,0],rest:[4,-2,0,0],leisure:[2,-1.5,0,0],none:[0,0,0,0],meal:[0,0,0,0]};
+export const petActivityRates:Record<EffectType,readonly [stamina:number,stress:number,learningXP:number,fitnessXP:number]>={study:[-3,5,5,0],work:[-4,8,4,0],exercise:[-8,5,0,6],growth:[-2,2,4,0],social:[-3,-3,0,0],sleep:[4,-2,0,0],rest:[4,-2,0,0],leisure:[2,-1.5,0,0],none:[0,0,0,0],meal:[0,0,0,0],commute:[-2,2,0,0]};
 export function petGrowthRates(r:PetExecution):[number,number]{
   if(r.growthKind==="task")return [6,0];
   if(r.growthKind==="reading")return [4,0];

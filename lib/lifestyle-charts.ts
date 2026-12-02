@@ -13,7 +13,7 @@ export type TimeSpan={id:string;title:string;category:TimeCategory;from:number;u
 export type TimeActivity={id:string;title:string;minutes:number;dates:string[]};
 export type TimeSlice={key:TimeCategory;label:string;color:string;minutes:number;activities:TimeActivity[]};
 const categoryKeys=Object.keys(plannerCategories) as PlannerBlock["category"][];
-const typeCategory:Record<EffectType,TimeCategory>={study:"study",work:"work",exercise:"exercise",growth:"growth",social:"social",sleep:"sleep",rest:"rest",leisure:"leisure",none:"other",meal:"meal"};
+const typeCategory:Record<EffectType,TimeCategory>={study:"study",work:"work",exercise:"exercise",growth:"growth",social:"social",sleep:"sleep",rest:"rest",leisure:"leisure",none:"other",meal:"meal",commute:"commute"};
 const extraLabels={sleep:"수면",leisure:"여가",other:"기타 활동",overlap:"겹친 시간",unregistered:"미등록 시간"};
 export const timeLabel=(minutes:number)=>{const rounded=Math.round(minutes);return rounded>=60?`${Math.floor(rounded/60)}시간${rounded%60?` ${rounded%60}분`:""}`:`${rounded}분`;};
 export const timePercent=(minutes:number,total:number)=>`${(total?minutes/total*100:0).toFixed(1)}%`;

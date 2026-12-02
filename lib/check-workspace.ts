@@ -15,7 +15,7 @@ export function changeRoutineCheck(app:AppState,date:string,id:string,value:"don
 
 /** Reusing an actual activity creates a draft library item, never a new actual record. */
 export function activityTemplate(record:PetExecution,id:string):PlannerTemplate{
-  const category=({exercise:"exercise",study:"study",work:"work",meal:"meal",growth:"growth",leisure:"growth",rest:"rest",sleep:"rest",social:"social",none:"growth"} as const)[record.type];
+  const category=({exercise:"exercise",study:"study",work:"work",meal:"meal",growth:"growth",leisure:"growth",rest:"rest",sleep:"rest",social:"social",none:"growth",commute:"commute"} as const)[record.type];
   const minutes=Math.max(5,Math.min(720,Math.round(executionMinutes(record)/5)*5));
   const end=9*60+minutes;
   return plannerTemplateSchema.parse({id,title:record.title.slice(0,60),category,petActivity:record.type,start:"09:00",end:`${String(Math.floor(end/60)%24).padStart(2,"0")}:${String(end%60).padStart(2,"0")}`,location:"",task:"",mental:3,physical:2,mentalSource:"unknown",physicalSource:"unknown",shade:1});

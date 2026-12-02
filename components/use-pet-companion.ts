@@ -1,9 +1,10 @@
 "use client";
-import { useCallback,useEffect,useRef,useState } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import type { AppState } from "@/lib/model";
 import { applyJournalCommand,humanDocument } from "@/lib/activity-journal";
 import { executionsOverlap } from "@/lib/pet-execution";
-import { calculatePet } from "@/lib/pet-engine";
+import { companionView } from "@/lib/companion-view";
+import { useVisibleMinute } from "./use-visible-minute";
 import type { PetCommand,PetResult } from "@/lib/pet-model";
 import type { SleepRecord } from "@/lib/sleep";
 
@@ -16,7 +17,7 @@ export function usePetCompanion(app:AppState|null,revision:number,demo:boolean,o
   const enabled=!!app;
   const reload=useCallback(async()=>{
     const c=current.current;if(!c.app)return;
-    if(c.demo){setResult(old=>{if(!old?.document)return old;const document={...old.document,records:old.document.records.map(r=>({...r,title:c.app?.activityJournal?.records.find(a=>a.id===r.id)?.title??r.title}))};return {...old,document,view:calculatePet(document)};});return;}
+    if(c.demo){setResult(old=>{if(!old?.document)return old;const document={...old.document,records:old.document.records.map(r=>({...r,title:c.app?.activityJournal?.records.find(a=>a.id===r.id)?.title??r.title}))};return {...old,document,view:companionView(document,c.app)};});return;}
     const version=generation.current;
     try{
       const response=await fetch("/api/pet",{cache:"no-store"});const data=await response.json();
@@ -32,7 +33,7 @@ export function usePetCompanion(app:AppState|null,revision:number,demo:boolean,o
     const c=current.current;if(!c.app)throw Error("기초 질문을 먼저 저장해주세요.");
     const body=JSON.stringify(command),key=retry.current?.body===body?retry.current.key:crypto.randomUUID();retry.current={body,key};
     const input={key,command,revision:c.result?.revision??0,appRevision:c.revision};
-    if(c.demo){const next=applyJournalCommand(c.result?.document??null,c.app,input,new Date(),demoSleep.current);const data={...next,view:next.document?calculatePet(next.document):null,revision:input.revision+1,appRevision:c.revision+1};setResult(data);c.onApp(next.app,data.appRevision);retry.current=null;return data;}
+    if(c.demo){const next=applyJournalCommand(c.result?.document??null,c.app,input,new Date(),demoSleep.current);const data={...next,view:next.document?companionView(next.document,next.app):null,revision:input.revision+1,appRevision:c.revision+1};setResult(data);c.onApp(next.app,data.appRevision);retry.current=null;return data;}
     const res=await fetch("/api/pet",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)}),data=await res.json();
     if(!res.ok){if(res.status===409){retry.current=null;await reload();}throw Error(data.error??"실천 기록을 저장하지 못했어요.");}
     setResult(data);if(data.app)c.onApp(data.app,data.appRevision);retry.current=null;setError("");return data as Result;
@@ -49,8 +50,10 @@ export function usePetCompanion(app:AppState|null,revision:number,demo:boolean,o
       r.start=start;r.end=end;
     }
     const document=old?.document?{...old.document,records:doc.records.filter(r=>r.end>=old.document!.seed.at)}:null;
-    setResult({document,view:document?calculatePet(document):null,revision:(old?.revision??0)+(document?1:0),appRevision:c.revision+1});
+    setResult({document,view:document?companionView(document,{...c.app,activityJournal:{records:doc.records,receipts:doc.receipts}}):null,revision:(old?.revision??0)+(document?1:0),appRevision:c.revision+1});
     c.onApp({...c.app,activityJournal:{records:doc.records,receipts:doc.receipts}},c.revision+1);
   }
-  return {result,error,loading,reload,mutate,updateSleep,clear:()=>{setResult(null);retry.current=null;demoSleep.current=[];}};
+  const minute=useVisibleMinute();
+  const displayed=useMemo(()=>result?.document?{...result,view:companionView(result.document,app,new Date(Math.max(minute?.getTime()??0,Date.now())))}:result,[result,app,minute]);
+  return {result:displayed,error,loading,reload,mutate,updateSleep,clear:()=>{setResult(null);retry.current=null;demoSleep.current=[];}};
 }

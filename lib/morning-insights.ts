@@ -2,7 +2,7 @@ import { localDate,type AppState,type Checkin } from "./model";
 import { addDate } from "./planner";
 import { actualTimeSpans,plannedLoad,partitionTime } from "./lifestyle-charts";
 import { humanDocument } from "./activity-journal";
-import { calculatePet } from "./pet-engine";
+import { companionView } from "./companion-view";
 import type { PetDocument } from "./pet-model";
 import type { MorningRecord } from "./morning-model";
 import { executionSegments } from "./pet-execution";
@@ -35,7 +35,7 @@ export function captureMorning(state:AppState,checkin:Checkin,pet:PetDocument|nu
     if((hour>=22||hour<6)&&spans.some(s=>s.from<until&&s.until>from))lateMinutes+=until-from;
   }
   const reported=checkin.sleepKnown===true;
-  const petState=pet&&Date.parse(pet.seed.at)<=snapshot?calculatePet(pet,new Date(snapshot)).stats:null;
+  const petState=pet&&Date.parse(pet.seed.at)<=snapshot?companionView(pet,state,new Date(snapshot)).stats:null;
   return {date,recordedAt:now.toISOString(),energy:checkin.energy,unwell:checkin.unwell,
     sleepHours:reported?checkin.sleep:sleep?Math.min(24,sleep.minutes/60):null,
     sleepSource:reported?"reported":sleep?"recorded":"unknown",

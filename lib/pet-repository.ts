@@ -1,3 +1,4 @@
+import { companionView } from "./companion-view";
 import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
@@ -27,14 +28,14 @@ export const petRepository={
       const app=stateSchema.parse(JSON.parse(user.payload));
       if(!app.activityJournal){app.activityJournal={records:old.records,receipts:old.receipts};user.revision++;await tx.update(userStates).set({payload:JSON.stringify(app),revision:user.revision,updatedAt:now.toISOString()}).where(eq(userStates.userId,userId));}
       if(document.seed.at!==old.seed.at){revision++;await tx.update(petCompanions).set({payload:JSON.stringify(document),revision,updatedAt:now.toISOString()}).where(eq(petCompanions.userId,userId));}
-      return {document,view:calculatePet(document,now),revision,appRevision:user.revision};
+      return {document,view:companionView(document,app,now),revision,appRevision:user.revision};
     });
   },
   async mutate(userId:string,input:PetRequest,now=new Date()):Promise<PetResult&{app:AppState}>{
     return getDb().transaction(async tx=>{
       const user=await lockedUser(tx,userId),[row]=await tx.select().from(petCompanions).where(eq(petCompanions.userId,userId));
       const old=row?readPetDocument(row.payload):null,app=stateSchema.parse(JSON.parse(user.payload));
-      if(commandAlreadyApplied(humanDocument(app,old),input))return {document:old,view:old?calculatePet(old,now):null,revision:row?.revision??0,appRevision:user.revision,app,duplicate:true};
+      if(commandAlreadyApplied(humanDocument(app,old),input))return {document:old,view:old?companionView(old,app,now):null,revision:row?.revision??0,appRevision:user.revision,app,duplicate:true};
       if((row?.revision??0)!==input.revision||user.revision!==input.appRevision)throw new PetError("다른 창에서 기록이 바뀌었어요. 최신 내용을 불러온 뒤 다시 확인해주세요.",409);
       const sleeps=(await tx.select().from(sleepRecords).where(eq(sleepRecords.userId,userId))) as SleepRecord[];
       const result=applyJournalCommand(old,app,input,now,sleeps),revision=(row?.revision??0)+1,appRevision=user.revision+1;
@@ -43,7 +44,7 @@ export const petRepository={
       if(result.document)await tx.insert(petCompanions).values(values).onConflictDoUpdate({target:petCompanions.userId,set:values});
       await tx.update(userStates).set({payload:JSON.stringify(result.app),revision:appRevision,updatedAt:now.toISOString()}).where(eq(userStates.userId,userId));
       await syncStoredRecommendations(tx,userId,app,result.app,undefined,now);
-      return {document:result.document,view:result.document?calculatePet(result.document,now):null,revision:result.document?revision:0,appRevision,app:result.app,reactionId:result.reactionId};
+      return {document:result.document,view:result.document?companionView(result.document,result.app,now):null,revision:result.document?revision:0,appRevision,app:result.app,reactionId:result.reactionId};
     });
   },
 };
