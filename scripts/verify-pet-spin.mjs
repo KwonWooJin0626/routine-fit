@@ -14,11 +14,10 @@ try{for(const reducedMotion of ['no-preference','reduce']){
 const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:5187');
 await page.evaluate(()=>{window.framesSeen=[];window.jumpFrames=[];window.phases=[];window.pathSeen=[];new MutationObserver(()=>{const c=document.querySelector('.pet-spin-stage>canvas[data-frame]');if(!c)return;const frame=c.dataset.frame;if(frame&&!window.framesSeen.includes(frame))window.framesSeen.push(frame);if(c.dataset.jumpFrame&&window.jumpFrames.at(-1)!==c.dataset.jumpFrame)window.jumpFrames.push(c.dataset.jumpFrame);if(window.phases.at(-1)!==c.dataset.phase)window.phases.push(c.dataset.phase);const [x,y]=c.dataset.position.split(',').map(Number);window.pathSeen.push({x,y,lap:Number(c.dataset.lap),phase:c.dataset.phase});}).observe(document.getElementById('root'),{subtree:true,attributes:true});});
 await page.getByRole('button',{name:'재생'}).click();await page.locator('.pet-spin-stage>canvas.ready').waitFor();
-await page.screenshot({path:`outputs/spin/${reducedMotion}-front.png`});
 const ratio=await page.locator('.pet-spin-stage>canvas').evaluate(c=>Number(c.dataset.bodyHeight)/Number(c.dataset.referenceHeight));assert.ok(ratio>.9&&ratio<1.1,'reaction body matches resting body height');
 if(reducedMotion==='no-preference'){
- await page.waitForTimeout(650);await page.screenshot({path:'outputs/spin/back.png'});
- await page.locator('.pet-spin-stage>canvas[data-phase="jump"][data-jump-frame="3"]').waitFor();
+ // Observe the whole jump phase; earlier screenshots can outlast a 180ms pose.
+ await page.locator('.pet-spin-stage>canvas[data-phase="jump"]').waitFor();
  await page.screenshot({path:'outputs/spin/jump.png'});
 }
 await page.locator('[data-idle]').waitFor();assert.equal(await page.locator('[data-done]').textContent(),'1');const frames=await page.evaluate(()=>window.framesSeen);
