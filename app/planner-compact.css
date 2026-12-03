@@ -1,0 +1,39 @@
+/* Keep existing planner behavior; only presentation and access points change. */
+.sp-workspace{position:relative;min-width:0}
+.rf-v2 .sp-layout{grid-template-columns:minmax(0,1fr)}
+.sp-workspace-dock{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0}
+.sp-workspace-dock>div{display:flex;gap:16px;flex-wrap:wrap}
+.sp-workspace .sp-bottom-drawer{position:absolute;bottom:58px;right:0;z-index:18;width:min(560px,100%);max-height:min(560px,70dvh);overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid #e3e8ef;border-radius:18px;box-shadow:0 10px 40px #26344926;padding:14px}
+.sp-drawer-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.sp-drawer-heading>b{font-size:15px}
+.rf-v2 .sp-bottom-drawer .sp-library{max-height:none;overflow:visible;border:0;padding:12px 0;display:block}
+.sp-bottom-drawer .sp-side-tabs{margin-bottom:8px}
+.sp-bottom-drawer .planner-todos{border:0;padding:12px 0}
+.sp-bottom-drawer .sp-colors-trigger{border:0;width:auto;margin-left:auto}
+.sp-calendar-help{position:relative;margin:0}
+.sp-calendar-help>summary{font-size:12px;cursor:pointer;color:#5d6a7d;padding:8px 0;min-height:36px}
+.sp-calendar-help[open]{padding-bottom:8px}
+.sp-time-view{display:flex;align-items:start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sp-calendar-help p{max-width:430px}
+.sp-block-editor[open]{width:min(520px,calc(100vw - 24px));height:min(760px,94dvh);max-height:94dvh;margin:auto 12px auto auto;border-radius:18px}
+.sp-block-editor .sp-block-preview{padding:12px;margin-bottom:14px}
+.sp-block-editor .sp-block-preview strong{font-size:17px}
+.sp-block-editor :is(.sp-edit-connected,.sp-repeat-period)>summary{cursor:pointer;font-size:14px;font-weight:600;padding:10px 0}
+.sp-block-editor .sp-edit-entry{margin:8px 0}
+.sp-block-editor .sp-repeat-period{padding:8px 12px;margin:12px 0}
+.sp-block-editor .sp-block-preview>svg{flex-shrink:0}
+@media(min-width:701px) and (min-height:650px){
+ .content[data-space=planner] .sp-workspace[data-view=month] .month-planner[data-condensed=true]{height:calc(100dvh - 260px);min-height:360px}
+ .rf-v2 .sp-scroll,.rf-v2 .sp-scroll.compact{height:calc(100dvh - 420px);max-height:calc(100dvh - 420px);min-height:200px}
+ .rf-v2 .sp-scroll.compact{height:auto;min-height:0}
+}
+@media(max-width:700px){
+ .sp-workspace .sp-bottom-drawer{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:auto;max-height:72dvh;z-index:45}
+ .sp-block-editor[open]{width:100%;max-width:100%;margin:auto 0 0;max-height:94dvh;border-radius:18px 18px 0 0}
+ .sp-workspace .sp-layout>.sp-calendar{display:block}
+ .sp-workspace-dock .button,.sp-workspace-dock .text-link{min-height:44px}
+ .sp-time-view{gap:4px}
+ .sp-time-view .sp-view-switch{flex:1 1 100%}
+ .sp-block-editor input,.sp-block-editor select,.sp-block-editor textarea{font-size:16px}
+}
+@media(max-height:649px){.sp-workspace .sp-bottom-drawer{max-height:70dvh}.sp-block-editor[open]{height:94dvh}}
