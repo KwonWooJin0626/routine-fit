@@ -17,9 +17,10 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
   img.onerror=fail;
   img.onload=async()=>{
    if(disposed)return;
-   const poster=new Image(),happy=new Image();
+   const poster=new Image(),happy=new Image(),sizeReference=baseState==="idle"?poster:new Image();
    poster.src=`${PET_ART_PATH}/poster-${baseState}.webp`;happy.src=`${PET_ART_PATH}/happy.webp`;
-   try{await Promise.all([poster.decode(),happy.decode()]);}catch{fail();return;}
+   if(sizeReference!==poster)sizeReference.src=`${PET_ART_PATH}/poster-idle.webp`;
+   try{await Promise.all([poster.decode(),happy.decode(),sizeReference.decode()]);}catch{fail();return;}
    if(disposed)return;
    const cellWidth=Math.floor(img.naturalWidth/6),cellHeight=Math.floor(img.naturalHeight/4);
    const windows=Array.from({length:24},(_,i)=>[(i%6)*cellWidth,Math.floor(i/6)*cellHeight,cellWidth,cellHeight]);
@@ -28,30 +29,32 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
    const bounds=windows.map(([x,y,w,h])=>{
     sample.clearRect(0,0,w,h);sample.drawImage(img,x,y,w,h,0,0,w,h);
     const pixels=sample.getImageData(0,0,w,h).data;let left=w,top=h,right=0,bottom=0;
-    for(let row=0;row<h;row++)for(let col=0;col<w;col++)if(pixels[(row*w+col)*4+3]>128){left=Math.min(left,col);right=Math.max(right,col);top=Math.min(top,row);bottom=Math.max(bottom,row);}
-    return {left:Math.max(0,left-8),top:Math.max(0,top-8),right:Math.min(w,right+8),bottom:Math.min(h,bottom+8)};
+    for(let row=0;row<h;row++)for(let col=0;col<w;col++)if(pixels[(row*w+col)*4+3]>128){left=Math.min(left,col);right=Math.max(right,col+1);top=Math.min(top,row);bottom=Math.max(bottom,row+1);}
+    return {left:Math.max(0,left-8),top:Math.max(0,top-8),right:Math.min(w,right+8),bottom:Math.min(h,bottom+8),bodyHeight:bottom-top,bodyBottom:bottom};
    });
-   // Match the existing companion's actual silhouette, rather than zooming out
-   // to make room for a large circle. Both states keep the same CSS stage size.
-   sampleCanvas.width=560;sampleCanvas.height=560;sample.drawImage(poster,0,0,560,560);
+   // A lying pose is shorter, not a smaller dog. Always calibrate against idle,
+   // then fit every running pose rather than only the atlas's first frame.
+   sampleCanvas.width=560;sampleCanvas.height=560;sample.drawImage(sizeReference,0,0,560,560);
    const reference=sample.getImageData(0,0,560,560).data;let referenceTop=560,referenceBottom=0;
-   for(let y=0;y<560;y++)for(let x=0;x<560;x++)if(reference[(y*560+x)*4+3]>128){referenceTop=Math.min(referenceTop,y);referenceBottom=Math.max(referenceBottom,y);}
-   const scale=Math.min((referenceBottom-referenceTop)/Math.max(1,bounds[0].bottom-bounds[0].top-16),410/Math.max(...bounds.map(b=>b.right-b.left)),430/Math.max(...bounds.map(b=>b.bottom-b.top)));
-   const homeY=referenceBottom+8*scale;
+   for(let y=0;y<560;y++)for(let x=0;x<560;x++)if(reference[(y*560+x)*4+3]>128){referenceTop=Math.min(referenceTop,y);referenceBottom=Math.max(referenceBottom,y+1);}
+   const referenceHeight=referenceBottom-referenceTop;
+   const frameScales=bounds.map(b=>referenceHeight/Math.max(1,b.bodyHeight));
+   const safeFit=Math.min(1,...bounds.map((b,i)=>460/((b.right-b.left)*frameScales[i])));
+   const targetHeight=referenceHeight*safeFit;
    const paint=(now:number)=>{
     if(disposed)return;if(start===null)start=now;
     const elapsed=now-start,reduced=reducedMotion||media.matches;
     const motion=circleMotion(elapsed,reduced);
     if(motion.done){done.current();return;}
-    const [x,y]=windows[motion.frame],b=bounds[motion.frame],width=(b.right-b.left)*scale,height=(b.bottom-b.top)*scale;
+    const [x,y]=windows[motion.frame],b=bounds[motion.frame],scale=frameScales[motion.frame]*safeFit,width=(b.right-b.left)*scale,height=(b.bottom-b.top)*scale;
     ctx.clearRect(0,0,560,560);
     // A fixed camera sees a ground-plane circle as an ellipse. Never rotate the scene.
-    const positionY=homeY+motion.y-500;
+    const positionY=referenceBottom+(b.bottom-b.bodyBottom)*scale+motion.y-500;
     const blend=reduced||elapsed<250?1:elapsed<450?1-(elapsed-250)/200:elapsed>3150?Math.min(1,(elapsed-3150)/(CIRCLE_DURATION-3150)):0;
     if(motion.jumpFrame!==null){
      // Reuse the original aligned jump at its native size, with the same floor
-     // and stage as idle. Crossfade only at the joins, then return to idle.
-     ctx.save();ctx.globalAlpha=1-motion.jumpOpacity;ctx.drawImage(poster,0,0,560,560);ctx.restore();
+     // and stage as idle. Stay seated between run/jump; lie down only at the end.
+     ctx.save();ctx.globalAlpha=1-motion.jumpOpacity;ctx.drawImage(motion.phase==="finish"?poster:sizeReference,0,0,560,560);ctx.restore();
      ctx.save();ctx.globalAlpha=motion.jumpOpacity;
      ctx.drawImage(happy,motion.jumpFrame*560,0,560,560,0,0,560,560);ctx.restore();
     }else{
@@ -61,9 +64,10 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,55,0,2*Math.PI);ctx.fill();ctx.restore();
     ctx.save();ctx.globalAlpha=1-blend;
     ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,motion.x-width/2,positionY-height-motion.bounce,width,height);ctx.restore();
-    if(blend>0){ctx.save();ctx.globalAlpha=Math.min(1,blend);ctx.drawImage(poster,0,0,560,560);ctx.restore();}
+    if(blend>0){ctx.save();ctx.globalAlpha=Math.min(1,blend);ctx.drawImage(elapsed>3150?sizeReference:poster,0,0,560,560);ctx.restore();}
     }
-    node.dataset.bodyHeight=((bounds[0].bottom-bounds[0].top-16)*scale).toFixed(1);node.dataset.referenceHeight=String(referenceBottom-referenceTop);
+    node.dataset.bodyHeight=(b.bodyHeight*scale).toFixed(1);node.dataset.referenceHeight=String(referenceHeight);
+    node.dataset.targetHeight=targetHeight.toFixed(1);node.dataset.referencePose="idle";
     node.dataset.frame=String(motion.frame+1);node.dataset.phase=motion.phase;
     node.dataset.jumpFrame=motion.jumpFrame===null?"":String(motion.jumpFrame+1);
     node.dataset.lap=motion.lap.toFixed(4);node.dataset.position=`${motion.x.toFixed(2)},${motion.y.toFixed(2)}`;
