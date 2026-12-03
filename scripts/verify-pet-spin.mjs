@@ -15,15 +15,16 @@ const context=await browser.newContext({viewport:{width:390,height:844},reducedM
 await page.evaluate(()=>{window.framesSeen=[];window.pathSeen=[];new MutationObserver(()=>{const c=document.querySelector('.pet-spin-stage>canvas[data-frame]');if(!c)return;const frame=c.dataset.frame;if(frame&&!window.framesSeen.includes(frame))window.framesSeen.push(frame);const [x,y]=c.dataset.position.split(',').map(Number);window.pathSeen.push({x,y,lap:Number(c.dataset.lap)});}).observe(document.getElementById('root'),{subtree:true,attributes:true});});
 await page.getByRole('button',{name:'재생'}).click();await page.locator('.pet-spin-stage>canvas.ready').waitFor();
 await page.screenshot({path:`outputs/spin/${reducedMotion}-front.png`});
+const ratio=await page.locator('.pet-spin-stage>canvas').evaluate(c=>Number(c.dataset.bodyHeight)/Number(c.dataset.referenceHeight));assert.ok(ratio>.9&&ratio<1.1,'reaction body matches resting body height');
 if(reducedMotion==='no-preference'){await page.waitForTimeout(650);await page.screenshot({path:'outputs/spin/back.png'});}
 await page.locator('[data-idle]').waitFor();assert.equal(await page.locator('[data-done]').textContent(),'1');const frames=await page.evaluate(()=>window.framesSeen);
 if(reducedMotion==='reduce')assert.deepEqual(frames,['24']);else assert.equal(frames.length,24,frames.join(','));assert.deepEqual(errors,[]);
 const positions=await page.evaluate(()=>window.pathSeen);
 if(reducedMotion==='no-preference'){
- assert.ok(Math.min(...positions.map(p=>p.x))<145&&Math.max(...positions.map(p=>p.x))>415,'actual horizontal orbit');
- assert.ok(Math.min(...positions.map(p=>p.y))<335&&Math.max(...positions.map(p=>p.y))>475,'ground-plane orbit');
+ assert.ok(Math.min(...positions.map(p=>p.x))<212&&Math.max(...positions.map(p=>p.x))>278,'actual horizontal orbit');
+ assert.ok(Math.min(...positions.map(p=>p.y))<489&&Math.max(...positions.map(p=>p.y))>511,'ground-plane orbit');
  assert.ok(positions.every((p,i)=>p.lap>=0&&p.lap<=1&&(!i||p.lap>=positions[i-1].lap)),'exactly one monotonic lap');
- assert.equal(positions.at(-1).lap,1);assert.equal(positions.at(-1).x,420);assert.equal(positions.at(-1).y,405);
-}else assert.ok(positions.every(p=>p.x===420&&p.y===405),'reduced motion static');
+ assert.equal(positions.at(-1).lap,1);assert.equal(positions.at(-1).x,280);assert.equal(positions.at(-1).y,500);
+}else assert.ok(positions.every(p=>p.x===280&&p.y===500),'reduced motion static');
 console.log(`PASS ${reducedMotion}: frames ${frames.join(',')}, completed once and returned to idle`);await context.close();
 }}finally{await browser.close();await new Promise(r=>server.close(r));}

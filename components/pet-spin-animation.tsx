@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { circleMotion } from "@/lib/pet-circle-motion";
+import { CIRCLE_DURATION,circleMotion } from "@/lib/pet-circle-motion";
 import { PetAnimator } from "./pet-animator";
 
 export const PET_SPIN_SOURCE="/pet/samoyed-puppy/reactions/snack-circle-run-v3.png";
-export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:string;reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
+export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
  const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError);
  const [ready,setReady]=useState(false);
  done.current=onDone;failure.current=onError;
@@ -15,7 +15,10 @@ export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:strin
   const img=new Image();
   const fail=()=>{if(!disposed)(failure.current??done.current)();};
   img.onerror=fail;
-  img.onload=()=>{
+  img.onload=async()=>{
+   if(disposed)return;
+   const poster=new Image();poster.src=`/pet/samoyed-puppy/aligned-v2/poster-${baseState}.webp`;
+   try{await poster.decode();}catch{fail();return;}
    if(disposed)return;
    const cellWidth=Math.floor(img.naturalWidth/6),cellHeight=Math.floor(img.naturalHeight/4);
    const windows=Array.from({length:24},(_,i)=>[(i%6)*cellWidth,Math.floor(i/6)*cellHeight,cellWidth,cellHeight]);
@@ -27,19 +30,31 @@ export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:strin
     for(let row=0;row<h;row++)for(let col=0;col<w;col++)if(pixels[(row*w+col)*4+3]>128){left=Math.min(left,col);right=Math.max(right,col);top=Math.min(top,row);bottom=Math.max(bottom,row);}
     return {left:Math.max(0,left-8),top:Math.max(0,top-8),right:Math.min(w,right+8),bottom:Math.min(h,bottom+8)};
    });
-   const scale=Math.min(220/Math.max(...bounds.map(b=>b.right-b.left)),260/Math.max(...bounds.map(b=>b.bottom-b.top)));
+   // Match the existing companion's actual silhouette, rather than zooming out
+   // to make room for a large circle. Both states keep the same CSS stage size.
+   sampleCanvas.width=560;sampleCanvas.height=560;sample.drawImage(poster,0,0,560,560);
+   const reference=sample.getImageData(0,0,560,560).data;let referenceTop=560,referenceBottom=0;
+   for(let y=0;y<560;y++)for(let x=0;x<560;x++)if(reference[(y*560+x)*4+3]>128){referenceTop=Math.min(referenceTop,y);referenceBottom=Math.max(referenceBottom,y);}
+   const scale=Math.min((referenceBottom-referenceTop)/Math.max(1,bounds[0].bottom-bounds[0].top-16),410/Math.max(...bounds.map(b=>b.right-b.left)),430/Math.max(...bounds.map(b=>b.bottom-b.top)));
+   const homeY=referenceBottom+8*scale;
    const paint=(now:number)=>{
     if(disposed)return;if(start===null)start=now;
-    const motion=circleMotion(now-start,reducedMotion||media.matches);
+    const elapsed=now-start,reduced=reducedMotion||media.matches;
+    const motion=circleMotion(elapsed,reduced);
     if(motion.done){done.current();return;}
     const [x,y]=windows[motion.frame],b=bounds[motion.frame],width=(b.right-b.left)*scale,height=(b.bottom-b.top)*scale;
     ctx.clearRect(0,0,560,560);
     // A fixed camera sees a ground-plane circle as an ellipse. Never rotate the scene.
-    ctx.save();ctx.translate(motion.x,motion.y+3);ctx.scale(1,.2);
+    const positionY=homeY+motion.y-500;
+    const blend=reduced||elapsed<250?1:elapsed<450?1-(elapsed-250)/200:elapsed>3150?(elapsed-3150)/(CIRCLE_DURATION-3150):0;
+    ctx.save();ctx.globalAlpha=1-blend;ctx.translate(motion.x,positionY+3);ctx.scale(1,.2);
     const shadow=ctx.createRadialGradient(0,0,0,0,0,55);
     shadow.addColorStop(0,"rgba(75,58,47,.13)");shadow.addColorStop(1,"rgba(75,58,47,0)");
     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,55,0,2*Math.PI);ctx.fill();ctx.restore();
-    ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,motion.x-width/2,motion.y-height-motion.bounce,width,height);
+    ctx.save();ctx.globalAlpha=1-blend;
+    ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,motion.x-width/2,positionY-height-motion.bounce,width,height);ctx.restore();
+    if(blend>0){ctx.save();ctx.globalAlpha=Math.min(1,blend);ctx.drawImage(poster,0,0,560,560);ctx.restore();}
+    node.dataset.bodyHeight=((bounds[0].bottom-bounds[0].top-16)*scale).toFixed(1);node.dataset.referenceHeight=String(referenceBottom-referenceTop);
     node.dataset.frame=String(motion.frame+1);node.dataset.phase=motion.phase;
     node.dataset.lap=motion.lap.toFixed(4);node.dataset.position=`${motion.x.toFixed(2)},${motion.y.toFixed(2)}`;
     if(!painted){painted=true;setReady(true);}
@@ -49,6 +64,6 @@ export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:strin
   };
   img.src=PET_SPIN_SOURCE;
   return()=>{disposed=true;cancelAnimationFrame(raf);img.onload=null;img.onerror=null;};
- },[reducedMotion]);
- return <div className="pet-stage pet-spin-stage pet-circle-stage"><div hidden={ready}><PetAnimator name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 작은 원형 경로를 따라 시계방향으로 한 바퀴 뛰고 행복하게 앉아요`}/></div>;
+ },[reducedMotion,baseState]);
+ return <div className="pet-stage pet-spin-stage pet-circle-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 작은 원형 경로를 따라 시계방향으로 한 바퀴 뛰고 행복하게 앉아요`}/></div>;
 }
