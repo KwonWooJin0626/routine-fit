@@ -12,11 +12,18 @@ const server=createServer(async(req,res)=>{try{let path;if(req.url==='/ui.js')pa
 await new Promise(r=>server.listen(5187,'127.0.0.1',r));const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{for(const reducedMotion of ['no-preference','reduce']){
 const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:5187');
-await page.evaluate(()=>{window.framesSeen=[];window.yawsSeen=[];window.pivots=[];new MutationObserver(()=>{const frame=document.querySelector('canvas[data-frame]')?.dataset.frame;if(frame&&!window.framesSeen.includes(frame))window.framesSeen.push(frame);const c=document.querySelector('canvas[data-frame]');if(c?.dataset.yaw&&!window.yawsSeen.includes(c.dataset.yaw))window.yawsSeen.push(c.dataset.yaw);if(c?.dataset.pivot)window.pivots.push(c.dataset.pivot);}).observe(document.getElementById('root'),{subtree:true,attributes:true});});
+await page.evaluate(()=>{window.framesSeen=[];window.pathSeen=[];new MutationObserver(()=>{const c=document.querySelector('.pet-spin-stage>canvas[data-frame]');if(!c)return;const frame=c.dataset.frame;if(frame&&!window.framesSeen.includes(frame))window.framesSeen.push(frame);const [x,y]=c.dataset.position.split(',').map(Number);window.pathSeen.push({x,y,lap:Number(c.dataset.lap)});}).observe(document.getElementById('root'),{subtree:true,attributes:true});});
 await page.getByRole('button',{name:'재생'}).click();await page.locator('.pet-spin-stage>canvas.ready').waitFor();
 await page.screenshot({path:`outputs/spin/${reducedMotion}-front.png`});
 if(reducedMotion==='no-preference'){await page.waitForTimeout(650);await page.screenshot({path:'outputs/spin/back.png'});}
 await page.locator('[data-idle]').waitFor();assert.equal(await page.locator('[data-done]').textContent(),'1');const frames=await page.evaluate(()=>window.framesSeen);
-if(reducedMotion==='reduce')assert.deepEqual(frames,['16']);else assert.equal(frames.length,14,frames.join(','));assert.deepEqual(errors,[]);if(reducedMotion==='no-preference'){assert.deepEqual(await page.evaluate(()=>window.yawsSeen),['0','45','90','135','180','225','270','315','360']);assert.ok((await page.evaluate(()=>window.pivots)).every(p=>p==='280,530'));assert.ok(!frames.includes('14'),'no hop');}
+if(reducedMotion==='reduce')assert.deepEqual(frames,['24']);else assert.equal(frames.length,24,frames.join(','));assert.deepEqual(errors,[]);
+const positions=await page.evaluate(()=>window.pathSeen);
+if(reducedMotion==='no-preference'){
+ assert.ok(Math.min(...positions.map(p=>p.x))<145&&Math.max(...positions.map(p=>p.x))>415,'actual horizontal orbit');
+ assert.ok(Math.min(...positions.map(p=>p.y))<335&&Math.max(...positions.map(p=>p.y))>475,'ground-plane orbit');
+ assert.ok(positions.every((p,i)=>p.lap>=0&&p.lap<=1&&(!i||p.lap>=positions[i-1].lap)),'exactly one monotonic lap');
+ assert.equal(positions.at(-1).lap,1);assert.equal(positions.at(-1).x,420);assert.equal(positions.at(-1).y,405);
+}else assert.ok(positions.every(p=>p.x===420&&p.y===405),'reduced motion static');
 console.log(`PASS ${reducedMotion}: frames ${frames.join(',')}, completed once and returned to idle`);await context.close();
 }}finally{await browser.close();await new Promise(r=>server.close(r));}
