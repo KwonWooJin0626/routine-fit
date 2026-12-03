@@ -1,5 +1,16 @@
 /* Keep existing planner behavior; only presentation and access points change. */
 .sp-workspace{position:relative;min-width:0}
+.sp-weekdays-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:13px;padding:6px 10px}
+.sp-weekdays-toggle[aria-checked=true] .month-switch-track{background:var(--coral,#ed5057)}
+.sp-weekdays-toggle[aria-checked=true] .month-switch-track i{transform:translateX(13px)}
+.sp-grid.week{min-width:calc(54px + var(--sp-day-count,7)*150px)}
+.sp-grid.week .sp-grid-head,.sp-grid.week .sp-grid-body{grid-template-columns:54px repeat(var(--sp-day-count,7),minmax(150px,1fr))}
+.sp-grid.week .sp-grid-head{z-index:10}
+.sp-grid.week .sp-grid-head>span{position:sticky;left:0;z-index:12;align-self:stretch;display:grid;place-items:center;background:#fff}
+.sp-grid.week .sp-hours{position:sticky;left:0;z-index:6;box-shadow:1px 0 0 #e7ebf2}
+.sp-grid.week .sp-day-column{touch-action:pan-x pan-y}
+.sp-scroll.is-selecting .sp-grid.week .sp-day-column{touch-action:none}
+.sp-scroll:focus-visible{outline:2px solid #a94339;outline-offset:-2px}
 .rf-v2 .sp-layout{grid-template-columns:minmax(0,1fr)}
 .sp-workspace-dock{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0}
 .sp-workspace-dock>div{display:flex;gap:16px;flex-wrap:wrap}

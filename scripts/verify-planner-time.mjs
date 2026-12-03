@@ -17,7 +17,7 @@ let app=fixture(),failNext=false,saves=0;
 const source=`import React,{useState} from 'react';import{createRoot}from'react-dom/client';import{ScheduleWorkspace}from'./components/schedule-workspace';
 function Fixture(){const[state,setState]=useState(window.fixture);return <div className="rf-v2"><ScheduleWorkspace state={state} initialDate="2026-12-03" busy={false} onGenerate={()=>{}} onSettings={()=>{}} onSave={async(planner)=>{const r=await fetch('/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(planner)});const body=await r.json();if(!r.ok)throw Error(body.error);setState(body);window.fixture=body;}}/></div>}createRoot(document.getElementById('root')).render(<Fixture/>);`;
 await build({stdin:{contents:source,resolveDir:process.cwd(),loader:"tsx"},bundle:true,platform:"browser",jsx:"automatic",outfile:"outputs/planner-time/ui.js",define:{"process.env.NODE_ENV":'"production"'}});
-const css=(await Promise.all(["globals","spaces","planner","ux-refresh","planner-time-edit"].map(n=>readFile(`app/${n}.css`,"utf8")))).join("\n").replace(/@import[^;]+;/g,"");
+const css=(await Promise.all(["globals","spaces","planner","ux-refresh","planner-time-edit","planner-month","planner-compact"].map(n=>readFile(`app/${n}.css`,"utf8")))).join("\n").replace(/@import[^;]+;/g,"");
 const server=createServer(async(req,res)=>{try{
   if(req.url==="/state"&&req.method==="PUT"){
     let body="";for await(const c of req)body+=c;
