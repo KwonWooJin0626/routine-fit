@@ -12,11 +12,11 @@ const server=createServer(async(req,res)=>{try{let path;if(req.url==='/ui.js')pa
 await new Promise(r=>server.listen(5187,'127.0.0.1',r));const browser=await chromium.launch({headless:true,channel:'chrome'});
 try{for(const reducedMotion of ['no-preference','reduce']){
 const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:5187');
-await page.evaluate(()=>{window.framesSeen=[];new MutationObserver(()=>{const frame=document.querySelector('canvas[data-frame]')?.dataset.frame;if(frame&&!window.framesSeen.includes(frame))window.framesSeen.push(frame);}).observe(document.getElementById('root'),{subtree:true,attributes:true});});
+await page.evaluate(()=>{window.framesSeen=[];window.yawsSeen=[];window.pivots=[];new MutationObserver(()=>{const frame=document.querySelector('canvas[data-frame]')?.dataset.frame;if(frame&&!window.framesSeen.includes(frame))window.framesSeen.push(frame);const c=document.querySelector('canvas[data-frame]');if(c?.dataset.yaw&&!window.yawsSeen.includes(c.dataset.yaw))window.yawsSeen.push(c.dataset.yaw);if(c?.dataset.pivot)window.pivots.push(c.dataset.pivot);}).observe(document.getElementById('root'),{subtree:true,attributes:true});});
 await page.getByRole('button',{name:'재생'}).click();await page.locator('.pet-spin-stage>canvas.ready').waitFor();
 await page.screenshot({path:`outputs/spin/${reducedMotion}-front.png`});
 if(reducedMotion==='no-preference'){await page.waitForTimeout(650);await page.screenshot({path:'outputs/spin/back.png'});}
 await page.locator('[data-idle]').waitFor();assert.equal(await page.locator('[data-done]').textContent(),'1');const frames=await page.evaluate(()=>window.framesSeen);
-if(reducedMotion==='reduce')assert.deepEqual(frames,['16']);else assert.equal(frames.length,16,frames.join(','));assert.deepEqual(errors,[]);
+if(reducedMotion==='reduce')assert.deepEqual(frames,['16']);else assert.equal(frames.length,14,frames.join(','));assert.deepEqual(errors,[]);if(reducedMotion==='no-preference'){assert.deepEqual(await page.evaluate(()=>window.yawsSeen),['0','45','90','135','180','225','270','315','360']);assert.ok((await page.evaluate(()=>window.pivots)).every(p=>p==='280,530'));assert.ok(!frames.includes('14'),'no hop');}
 console.log(`PASS ${reducedMotion}: frames ${frames.join(',')}, completed once and returned to idle`);await context.close();
 }}finally{await browser.close();await new Promise(r=>server.close(r));}
