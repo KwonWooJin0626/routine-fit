@@ -28,7 +28,8 @@
  .rf-v2 .sp-scroll.compact{height:auto;min-height:0}
 }
 @media(max-width:700px){
- .sp-workspace .sp-bottom-drawer{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:auto;max-height:72dvh;z-index:45}
+ .content[data-space=planner] .sp-workspace[data-view=month] .month-planner[data-condensed=true]{height:calc(100dvh - 365px);min-height:320px}
+ .sp-workspace .sp-bottom-drawer{position:fixed;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom));width:auto;max-height:min(560px,70dvh);z-index:45}
  .sp-block-editor[open]{width:100%;max-width:100%;margin:auto 0 0;max-height:94dvh;border-radius:18px 18px 0 0}
  .sp-workspace .sp-layout>.sp-calendar{display:block}
  .sp-workspace-dock .button,.sp-workspace-dock .text-link{min-height:44px}
