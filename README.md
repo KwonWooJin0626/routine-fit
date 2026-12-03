@@ -118,8 +118,9 @@ node --env-file=.env.local scripts/verify-supabase-api.mjs
 ```
 
 이 스크립트는 계정을 생성하거나 데이터를 수정하지 않습니다. 별도로 준비한 Supabase 테스트 계정 쿠키가 있으면 회원 요청 검사도 수행합니다.
-운영 의존성 감사는 취약점 0개입니다. 개발 전용 Drizzle Kit의 하위 esbuild 관련 moderate 경고는 남아 있으며,
-해당 도구의 외부 공개 개발 서버는 실행하지 않습니다. 강제 다운그레이드는 적용하지 않았습니다.
+2026-12-03 운영 의존성 감사에는 Zod 3의 high 경고 1건이 남아 있습니다(critical 0건).
+Next.js 16.4.6·Vercel Functions 3.12.0·cross-spawn 수정판을 적용했습니다. Zod 4 전환은 기존
+입력 스키마와 저장 데이터의 호환성 검증이 필요합니다. 자세한 내용은 인증·계정 이전 검토 문서를 참고하세요.
 
 ## 기존 데이터 이전
 
