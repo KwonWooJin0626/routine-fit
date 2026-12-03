@@ -17,6 +17,6 @@ await page.getByRole('button',{name:'재생'}).click();await page.locator('.pet-
 await page.screenshot({path:`outputs/spin/${reducedMotion}-front.png`});
 if(reducedMotion==='no-preference'){await page.waitForTimeout(650);await page.screenshot({path:'outputs/spin/back.png'});}
 await page.locator('[data-idle]').waitFor();assert.equal(await page.locator('[data-done]').textContent(),'1');const frames=await page.evaluate(()=>window.framesSeen);
-if(reducedMotion==='reduce')assert.deepEqual(frames,['1']);else assert.equal(frames.length,9,frames.join(','));assert.deepEqual(errors,[]);
+if(reducedMotion==='reduce')assert.deepEqual(frames,['16']);else assert.equal(frames.length,16,frames.join(','));assert.deepEqual(errors,[]);
 console.log(`PASS ${reducedMotion}: frames ${frames.join(',')}, completed once and returned to idle`);await context.close();
 }}finally{await browser.close();await new Promise(r=>server.close(r));}

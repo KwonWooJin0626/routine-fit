@@ -2,15 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { PetAnimator } from "./pet-animator";
 
-// Display windows in the user's original sheet. Pixels are not regenerated.
-const windows=[
- [45,126,754,462],[818,126,760,462],[1598,126,754,462],
- [45,685,754,475],[818,685,760,475],[1598,685,754,475],
- [45,1256,754,450],[818,1256,760,450],[1598,1256,754,450],
-] as const;
-const sequence=[0,1,3,4,2,7,5,6,8];
-const durations=[150,110,120,110,110,100,110,100,220];
-export const PET_SPIN_SOURCE="/pet/samoyed-puppy/reactions/snack-spin-source.png";
+// A new 4x4 animation sheet. Food is intentionally not baked into the frames.
+const sequence=Array.from({length:16},(_,i)=>i);
+const durations=[180,220,200,100,70,70,70,70,70,70,70,70,70,90,100,180];
+export const PET_SPIN_SOURCE="/pet/samoyed-puppy/reactions/snack-happy-turn-v2.png";
 
 export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:string;reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
  const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError);
@@ -26,15 +21,17 @@ export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:strin
   img.onload=()=>{
    if(disposed)return;
    // Locate the subject inside each display window, leaving generous margins.
-   const measure=document.createElement("canvas");measure.width=800;measure.height=500;
+   const cellWidth=Math.floor(img.naturalWidth/4),cellHeight=Math.floor(img.naturalHeight/4);
+   const windows=sequence.map(frame=>[(frame%4)*cellWidth,Math.floor(frame/4)*cellHeight,cellWidth,cellHeight]);
+   const measure=document.createElement("canvas");measure.width=cellWidth;measure.height=cellHeight;
    const sample=measure.getContext("2d",{willReadFrequently:true});
    if(!sample){finish();return;}
    const bounds=windows.map(([x,y,w,h])=>{
-    sample.clearRect(0,0,800,500);sample.drawImage(img,x,y,w,h,0,0,w,h);
+    sample.clearRect(0,0,cellWidth,cellHeight);sample.drawImage(img,x,y,w,h,0,0,w,h);
     const pixels=sample.getImageData(0,0,w,h).data;let left:number=w,top:number=h,right=0,bottom=0;
     for(let row=0;row<h;row++)for(let col=0;col<w;col++){const i=(row*w+col)*4;
-     if(Math.min(pixels[i],pixels[i+1],pixels[i+2])<225){left=Math.min(left,col);right=Math.max(right,col);top=Math.min(top,row);bottom=Math.max(bottom,row);}}
-    return {left:Math.max(0,left-24),top:Math.max(0,top-24),right:Math.min(w,right+24),bottom:Math.min(h,bottom+18)};
+     if(pixels[i+3]>128){left=Math.min(left,col);right=Math.max(right,col);top=Math.min(top,row);bottom=Math.max(bottom,row);}}
+    return {left:Math.max(0,left-10),top:Math.max(0,top-10),right:Math.min(w,right+10),bottom:Math.min(h,bottom+8)};
    });
    const scale=Math.min(490/Math.max(...bounds.map(b=>b.right-b.left)),480/Math.max(...bounds.map(b=>b.bottom-b.top)));
    const total=durations.reduce((a,b)=>a+b,0);
@@ -43,11 +40,11 @@ export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:strin
     const elapsed=now-start,reduced=reducedMotion||media.matches;
     if(elapsed>=(reduced?900:total)){finish();return;}
     let index=0,until=durations[0];while(index<sequence.length-1&&elapsed>=until){index++;until+=durations[index];}
-    const frame=reduced?0:sequence[index];
+    const frame=reduced?15:sequence[index];
     if(frame!==last){last=frame;const [x,y,w,h]=windows[frame],b=bounds[frame];
-     ctx.fillStyle="#fff";ctx.fillRect(0,0,560,560);
-     ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,280-(b.right-b.left)*scale/2,530-(b.bottom-b.top)*scale,(b.right-b.left)*scale,(b.bottom-b.top)*scale);
-     node.dataset.frame=String(frame+1);setReady(true);
+     ctx.clearRect(0,0,560,560);
+     ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,280-(b.right-b.left)*scale/2,530-(frame===13?24:0)-(b.bottom-b.top)*scale,(b.right-b.left)*scale,(b.bottom-b.top)*scale);
+     node.dataset.frame=String(frame+1);node.dataset.phase=frame<2?"receive":frame===2?"chew":frame<13?"turn":"happy";setReady(true);
     }
     raf=requestAnimationFrame(paint);
    };

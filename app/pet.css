@@ -54,6 +54,6 @@
 
 /* User-provided snack reaction; the normal companion remains unchanged. */
 .pet-home-art:has(.pet-spin-stage) .pet-stage{width:100%;margin-left:0}
-.pet-spin-stage canvas.ready{background:#fff;border-radius:16px}
+.pet-spin-stage canvas.ready{background:transparent;border-radius:16px}
 .pet-reaction-preview{margin-top:14px;display:grid;gap:6px;justify-items:start}
 .pet-reaction-preview small,.pet-reaction-preview>span{font-size:11px;line-height:1.6;color:#7b7474}
