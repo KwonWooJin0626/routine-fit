@@ -1,0 +1,10 @@
+{
+  "version": "aligned-v3",
+  "cell": 560,
+  "idleFrames": 5,
+  "happyFrames": 5,
+  "tiredFrames": 4,
+  "source": "Image generation tool edge-only repair of the original 14-frame atlas; no dark contour",
+  "alignment": "Mapped to original per-frame opaque bounds and baseline",
+  "prompt": "Remove only the charcoal cutout fringe around each puppy. Preserve all 14 poses, same character, expressions and red scarf, with natural white fur fading to transparent alpha. Keep 4x4 cells and last two cells empty; no outline, halo, shadows, food, text or props."
+}

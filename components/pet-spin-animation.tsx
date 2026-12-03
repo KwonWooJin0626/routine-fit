@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CIRCLE_DURATION,circleMotion } from "@/lib/pet-circle-motion";
-import { PetAnimator } from "./pet-animator";
+import { PET_ART_PATH,PetAnimator } from "./pet-animator";
 
 export const PET_SPIN_SOURCE="/pet/samoyed-puppy/reactions/snack-circle-run-v3.png";
 export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
@@ -17,7 +17,7 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
   img.onerror=fail;
   img.onload=async()=>{
    if(disposed)return;
-   const poster=new Image();poster.src=`/pet/samoyed-puppy/aligned-v2/poster-${baseState}.webp`;
+   const poster=new Image();poster.src=`${PET_ART_PATH}/poster-${baseState}.webp`;
    try{await poster.decode();}catch{fail();return;}
    if(disposed)return;
    const cellWidth=Math.floor(img.naturalWidth/6),cellHeight=Math.floor(img.naturalHeight/4);
