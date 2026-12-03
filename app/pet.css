@@ -56,7 +56,8 @@
 .pet-spin-stage canvas.ready{background:transparent;border-radius:16px}
 .pet-home-art .pet-spin-stage>div>.pet-stage{width:100%;margin-left:0}
 .pet-reaction-preview{margin-top:14px;display:grid;gap:6px;justify-items:start}
-.pet-reaction-preview-actions{display:flex;flex-wrap:wrap;gap:7px}
-.pet-home-art .pet-brush-stage>div>.pet-stage{width:100%;margin-left:0}
+.pet-reaction-preview-actions{display:flex;flex-wrap:wrap;gap:7px;width:100%}
+.pet-reaction-preview-actions .button{width:150px;max-width:100%;justify-content:center}
+.pet-home-art .pet-brush-stage>div>.pet-stage,.pet-home-art .pet-bath-stage>div>.pet-stage{width:100%;margin-left:0}
 .pet-reaction-preview small,.pet-reaction-preview>span{font-size:11px;line-height:1.6;color:#7b7474}
 .pet-reaction-preview>span{min-height:1.6em}
