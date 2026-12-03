@@ -9,7 +9,7 @@ const windows=[
  [45,1256,754,450],[818,1256,760,450],[1598,1256,754,450],
 ] as const;
 const sequence=[0,1,3,4,2,7,5,6,8];
-const durations=[220,170,180,170,170,150,170,150,340];
+const durations=[150,110,120,110,110,100,110,100,220];
 export const PET_SPIN_SOURCE="/pet/samoyed-puppy/reactions/snack-spin-source.png";
 
 export function PetSpinAnimation({name,reducedMotion,onDone,onError}:{name:string;reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
