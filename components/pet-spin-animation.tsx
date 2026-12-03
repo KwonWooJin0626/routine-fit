@@ -17,8 +17,9 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
   img.onerror=fail;
   img.onload=async()=>{
    if(disposed)return;
-   const poster=new Image();poster.src=`${PET_ART_PATH}/poster-${baseState}.webp`;
-   try{await poster.decode();}catch{fail();return;}
+   const poster=new Image(),happy=new Image();
+   poster.src=`${PET_ART_PATH}/poster-${baseState}.webp`;happy.src=`${PET_ART_PATH}/happy.webp`;
+   try{await Promise.all([poster.decode(),happy.decode()]);}catch{fail();return;}
    if(disposed)return;
    const cellWidth=Math.floor(img.naturalWidth/6),cellHeight=Math.floor(img.naturalHeight/4);
    const windows=Array.from({length:24},(_,i)=>[(i%6)*cellWidth,Math.floor(i/6)*cellHeight,cellWidth,cellHeight]);
@@ -46,7 +47,14 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
     ctx.clearRect(0,0,560,560);
     // A fixed camera sees a ground-plane circle as an ellipse. Never rotate the scene.
     const positionY=homeY+motion.y-500;
-    const blend=reduced||elapsed<250?1:elapsed<450?1-(elapsed-250)/200:elapsed>3150?(elapsed-3150)/(CIRCLE_DURATION-3150):0;
+    const blend=reduced||elapsed<250?1:elapsed<450?1-(elapsed-250)/200:elapsed>3150?Math.min(1,(elapsed-3150)/(CIRCLE_DURATION-3150)):0;
+    if(motion.jumpFrame!==null){
+     // Reuse the original aligned jump at its native size, with the same floor
+     // and stage as idle. Crossfade only at the joins, then return to idle.
+     ctx.save();ctx.globalAlpha=1-motion.jumpOpacity;ctx.drawImage(poster,0,0,560,560);ctx.restore();
+     ctx.save();ctx.globalAlpha=motion.jumpOpacity;
+     ctx.drawImage(happy,motion.jumpFrame*560,0,560,560,0,0,560,560);ctx.restore();
+    }else{
     ctx.save();ctx.globalAlpha=1-blend;ctx.translate(motion.x,positionY+3);ctx.scale(1,.2);
     const shadow=ctx.createRadialGradient(0,0,0,0,0,55);
     shadow.addColorStop(0,"rgba(75,58,47,.13)");shadow.addColorStop(1,"rgba(75,58,47,0)");
@@ -54,8 +62,10 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
     ctx.save();ctx.globalAlpha=1-blend;
     ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,motion.x-width/2,positionY-height-motion.bounce,width,height);ctx.restore();
     if(blend>0){ctx.save();ctx.globalAlpha=Math.min(1,blend);ctx.drawImage(poster,0,0,560,560);ctx.restore();}
+    }
     node.dataset.bodyHeight=((bounds[0].bottom-bounds[0].top-16)*scale).toFixed(1);node.dataset.referenceHeight=String(referenceBottom-referenceTop);
     node.dataset.frame=String(motion.frame+1);node.dataset.phase=motion.phase;
+    node.dataset.jumpFrame=motion.jumpFrame===null?"":String(motion.jumpFrame+1);
     node.dataset.lap=motion.lap.toFixed(4);node.dataset.position=`${motion.x.toFixed(2)},${motion.y.toFixed(2)}`;
     if(!painted){painted=true;setReady(true);}
     raf=requestAnimationFrame(paint);
@@ -65,5 +75,5 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
   img.src=PET_SPIN_SOURCE;
   return()=>{disposed=true;cancelAnimationFrame(raf);img.onload=null;img.onerror=null;};
  },[reducedMotion,baseState]);
- return <div className="pet-stage pet-spin-stage pet-circle-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 작은 원형 경로를 따라 시계방향으로 한 바퀴 뛰고 행복하게 앉아요`}/></div>;
+ return <div className="pet-stage pet-spin-stage pet-circle-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 작은 원형 경로를 따라 시계방향으로 한 바퀴 뛴 뒤 행복하게 점프하고 쉬어요`}/></div>;
 }

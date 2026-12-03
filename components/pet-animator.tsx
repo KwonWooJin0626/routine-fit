@@ -1,8 +1,9 @@
 "use client";
 import { useEffect,useRef,useState } from "react";
+import { PET_HAPPY_MOTION } from "@/lib/pet-happy-motion";
 
 type Motion="idle"|"bark"|"happy"|"tired";
-const config={idle:{ms:230,frames:[0,1,2,3,4,3,2,1]},bark:{ms:180,frames:[1,2,3,2,1]},happy:{ms:180,frames:[0,1,2,3,4,3,2,1]},tired:{ms:440,frames:[0,1,2,3,2,1]}};
+const config={idle:{ms:230,frames:[0,1,2,3,4,3,2,1]},bark:{ms:180,frames:[1,2,3,2,1]},happy:PET_HAPPY_MOTION,tired:{ms:440,frames:[0,1,2,3,2,1]}};
 export const PET_ART_PATH="/pet/samoyed-puppy/aligned-v3";
 const path=PET_ART_PATH;
 export function PetAnimator({baseState="idle",reactionId,reducedMotion=false,name="사모예드",celebrateOnMount=false}:{baseState?:"idle"|"tired";reactionId?:string;reducedMotion?:boolean;name?:string;celebrateOnMount?:boolean}){
