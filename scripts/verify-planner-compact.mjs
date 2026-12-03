@@ -39,19 +39,25 @@ async function longPress(page,id){await settled(page);const b=page.locator(`[dat
 async function drag(page,locator,dy,targetDate){await locator.scrollIntoViewIfNeeded();const r=await locator.boundingBox();const x=r.x+r.width*.5,y=r.y+r.height*.5;let toX=x;if(targetDate){const col=await page.locator(`.sp-day-column[data-date="${targetDate}"]`).boundingBox();toX=col.x+col.width*.5;}await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(toX,y+dy,{steps:8});await page.waitForTimeout(40);await page.mouse.up();}
 
 try{
+ app.planner.templates.push({...block(),id:'library',title:'재사용 블록'});
  for(const viewport of [{width:1360,height:900},{width:390,height:844}]){
   const {page,context}=await open({viewport});
   await page.getByRole('button',{name:'월간',exact:true}).click();
   await page.getByRole('button',{name:'꺼내쓰는 블록 · 할 일',exact:true}).click();
   await page.getByRole('button',{name:'보관함 닫기',exact:true}).waitFor();
   assert.ok(await page.getByLabel('카테고리별 블록 보관함',{exact:true}).isVisible());
+  if(viewport.width>=1000){const cal=await page.locator('.month-planner').boundingBox();const side=await page.locator('.sp-side-panel').boundingBox();assert.ok(cal.x+cal.width<=side.x,'calendar does not overlap library');assert.ok(side.width>=300&&side.width<=350);}
+  else assert.ok(!(await page.locator('.sp-planning-canvas').isVisible()),'mobile library replaces calendar');
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.sp-bottom-drawer').count(),0);
+  assert.equal(await page.locator('.sp-side-panel').count(),0);
   await page.getByRole('button',{name:'주간',exact:true}).click();
   await page.locator('[data-block-id="flex"] .sp-event-open').click();
-  const dialog=page.getByRole('dialog',{name:'일정 블록 수정',exact:true});
+  const dialog=page.getByRole(viewport.width>=1000?'region':'dialog',{name:'일정 블록 수정',exact:true});
   await dialog.waitFor();
+  if(viewport.width>=1000){const cal=await page.locator('.sp-calendar').boundingBox();const side=await dialog.boundingBox();assert.ok(cal.x+cal.width<=side.x,'calendar does not overlap editor');assert.equal(await page.locator('dialog[open]').count(),0);}
   await dialog.getByLabel('블록 제목',{exact:true}).fill('수정한 과제');
+  if(viewport.width>=1000){page.once('dialog',d=>d.dismiss());await page.locator('[data-block-id="repeat"] .sp-event-open').click();assert.equal(await dialog.getByLabel('블록 제목',{exact:true}).inputValue(),'수정한 과제','discard cancelled keeps draft');}
+
   await page.screenshot({path:`outputs/planner-time/editor-${viewport.width}.png`});
   const save=dialog.getByRole('button',{name:'블록 저장',exact:true});
   let rect=await save.boundingBox();assert.ok(rect.y>=0&&rect.y+rect.height<=viewport.height,'save visible');
@@ -59,9 +65,24 @@ try{
   assert.equal(await dialog.getByLabel('블록 제목',{exact:true}).inputValue(),'수정한 과제');
   await save.click();await dialog.waitFor({state:'detached'});
   assert.equal(state().title,'수정한 과제');
-  await page.screenshot({path:`outputs/planner-time/compact-${viewport.width}.png`,fullPage:true});
+  await page.getByRole('button',{name:'꺼내쓰는 블록 · 할 일',exact:true}).click();
+  await page.screenshot({path:`outputs/planner-time/panel-${viewport.width}.png`,fullPage:true});
+  if(viewport.width>=1000){
+   await page.getByRole('button',{name:'전체 시간 · 계획 편집',exact:true}).click();
+   await page.locator('.sp-drawer').filter({has:page.locator('.sp-template')}).locator('summary').click();
+   const target=page.locator('.sp-day-column[data-date="2026-12-03"] .sp-slot').nth(24);
+   await target.scrollIntoViewIfNeeded();await page.locator('.sp-template').dragTo(target);
+   const edit=page.getByRole('region',{name:'새 일정 블록',exact:true});await edit.waitFor();
+   assert.equal(await edit.getByLabel('블록 제목',{exact:true}).inputValue(),'재사용 블록');
+   await edit.getByRole('button',{name:'취소',exact:true}).click();
+   assert.ok(await page.getByRole('button',{name:'보관함 닫기',exact:true}).isVisible(),'library restored after editing');
+  }
+  await page.getByRole('button',{name:'보관함 닫기',exact:true}).click();
+  assert.ok(await page.locator('.sp-calendar').isVisible());
+
   await context.close();
  }
  assert.equal(errors.length,0,errors.join('\n'));
- console.log('Compact planner: desktop/mobile drawer, Escape, footer visibility, save failure and retry passed.');
+ console.log('PASS non-overlapping panel: desktop library/editor geometry, mobile replacement, Escape, unsaved draft guard, fixed save footer, failure/retry.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
+
