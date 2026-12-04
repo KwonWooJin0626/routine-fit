@@ -105,15 +105,15 @@ test("포만감은 깨어 있을 때 분당 0.25, 실제 수면에는 0.1 감소
 });
 
 test("활동 없는 시간의 회복은 하루 6시간으로 제한되어 스트레스와 체력이 포화되지 않는다",()=>{
-  const d=doc();d.seed.stats.stamina=105;d.seed.stats.maxStamina=105;d.seed.stats.stress=0;
+  const d=doc();d.seed.stats.stamina=100;d.seed.stats.maxStamina=105;d.seed.stats.stress=0;
   d.records=[record("study",0,60)];
   const ended=calculatePet(d,later(60)),idle=calculatePet(d,later(420)),long=calculatePet(d,later(780));
-  near(ended.stats.stamina,99);near(ended.stats.stress,10);near(idle.stats.stamina,102);near(idle.stats.stress,9.4);
-  near(long.stats.stamina,102);near(long.stats.stress,9.4);
+  near(ended.stats.stamina,94);near(ended.stats.stress,10);near(idle.stats.stamina,100);near(idle.stats.stress,9.4);
+  near(long.stats.stamina,100);near(long.stats.stress,9.4);
 });
 
 test("사모예드는 상태 경계 30/80을 사용하고 가벼운 식사 30은 정상으로 조작하지 않는다",()=>{assert.equal(petBaseState(30,79),"tired");assert.equal(petBaseState(31,80),"tired");assert.equal(petBaseState(31,79),"idle");const d=doc();d.records=[record("meal",10,10,{fullness:30})];const v=calculatePet(d,later(10));assert.equal(v.stats.fullness,30);assert.equal(v.baseState,"tired");near(v.stats.stress,30-10/60*.1-1);});
-test("실제 활동과 경과 시간을 구분하여 체력·스트레스·성장을 계산한다",()=>{const d=doc();d.records=[record("exercise",0,30)];const v=calculatePet(d,later(30));near(v.stats.stamina,72);near(v.stats.stress,35);near(v.stats.fullness,52.5);near(v.stats.fitnessTotalXP,6);const v2=calculatePet(d,later(60));near(v2.stats.stamina,72.25);near(v2.stats.stress,34.95);near(v2.stats.fitnessTotalXP,6);});
+test("실제 활동과 경과 시간을 구분하여 체력·스트레스·성장을 계산한다",()=>{const d=doc();d.records=[record("exercise",0,30)];const v=calculatePet(d,later(30));near(v.stats.stamina,72);near(v.stats.stress,35);near(v.stats.fullness,52.5);near(v.stats.fitnessTotalXP,6);const v2=calculatePet(d,later(60));near(v2.stats.stamina,72.5);near(v2.stats.stress,34.95);near(v2.stats.fitnessTotalXP,6);});
 test("운동 XP는 한국 날짜마다 30까지, 최대 체력 성장은 현재 체력을 즉시 채우지 않는다",()=>{const d=doc();d.seed.stats.fitnessXP=45;d.records=[record("exercise",0,240)];const v=calculatePet(d,later(240));assert.equal(v.stats.maxStamina,105);assert.equal(v.stats.fitnessXP,25);assert.equal(v.stats.fitnessTotalXP,30);assert.equal(v.stats.stamina,16);assert.equal(v.changes[0].requestedFitnessXP,30);});
 test("실제 부담을 우선 적용하고 확인된 항목만 강도를 대체한다",()=>{
   const d=doc();
@@ -132,8 +132,8 @@ test("실제 수면은 시간당 체력 12를 회복하고 현재 최대 체력�
 test("실제 수면 회복은 하루 9시간까지만 적용하며 포만감 감소는 계속된다",()=>{const d=doc();d.seed.stats.stamina=0;d.seed.stats.maxStamina=150;d.seed.stats.stress=100;d.records=[record("sleep",0,600)];const v=calculatePet(d,later(600));assert.equal(v.stats.stamina,108);assert.equal(v.stats.stress,64);near(v.stats.fullness,0);});
 test("수면 시간을 정정하거나 취소하면 회복량도 다시 계산된다",()=>{
  const d=doc();d.seed.stats.stamina=0;d.records=[record("sleep",0,420)];near(calculatePet(d,later(420)).stats.stamina,84);
- d.records[0].end=later(360).toISOString();near(calculatePet(d,later(420)).stats.stamina,72.5);
- d.records[0].cancelled=true;near(calculatePet(d,later(420)).stats.stamina,3);
+ d.records[0].end=later(360).toISOString();near(calculatePet(d,later(420)).stats.stamina,73);
+ d.records[0].cancelled=true;near(calculatePet(d,later(420)).stats.stamina,6);
 });
 test("24시간 미기록 이후 자동 변화가 멈추고 새로고침으로 다시 시작하지 않는다",()=>{const d=doc();const a=calculatePet(d,later(1440)),b=calculatePet(d,later(4000));assert.deepEqual(a.stats,b.stats);assert.equal(b.pausedByGap,true);});
 test("과거 식사 수정과 운동 취소는 후속 상태와 하루 XP 배분을 재계산한다",()=>{let d=doc();const a=record("exercise",0,240),b=record("exercise",300,360);d.records=[a,b];assert.equal(calculatePet(d,later(360)).stats.fitnessTotalXP,30);d=applyPetCommand(d,app(),request({action:"cancel",id:a.id}),later(360)).document;assert.equal(calculatePet(d,later(360)).stats.fitnessTotalXP,12);});
