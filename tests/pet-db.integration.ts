@@ -26,6 +26,7 @@ try{
  const commands=[make("동시 A"),make("동시 B")],results=await Promise.allSettled(commands.map(c=>petRepository.mutate(id,c,now)));
  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);assert.equal(results.filter(r=>r.status==="rejected").length,1);
  const saved=await petRepository.get(id,now);assert.equal(saved.document!.records.length,1);assert.equal(saved.view!.stats.fitnessTotalXP,6);
+ assert.equal(saved.view!.care!.balance,24);assert.equal(saved.coinChange,undefined);
  const [row]=await db.select().from(petCompanions).where(eq(petCompanions.userId,id));assert.equal(JSON.parse(row.payload).records.length,1);
  stage="sleep correction atomic rollback";
  await db.insert(sleepProfiles).values({userId:id,settings:JSON.stringify(defaultSleepSettings()),email:"synthetic@example.test",updatedAt:at});
@@ -45,6 +46,19 @@ try{
  assert.equal((await petRepository.mutate(id,bath,new Date(bathAt.getTime()+1000))).duplicate,true);
  await assert.rejects(petRepository.mutate(id,{key:randomUUID(),revision:reloaded.revision,appRevision:reloaded.appRevision,command:{action:"bathe"}},new Date(bathAt.getTime()+1000)),/24시간/);
  assert.equal((await petRepository.get(other,bathAt)).document,null);
+ stage="care wallet + reservation persistence + idempotent completion";
+ const buy:PetRequest={key:randomUUID(),revision:reloaded.revision,appRevision:reloaded.appRevision,command:{action:"buy",item:"bone"}};
+ const bought=await petRepository.mutate(id,buy,bathAt);assert.equal(bought.view!.care!.balance,19);assert.equal(bought.view!.care!.inventory.bone,2);
+ const session=randomUUID(),reserved=await petRepository.mutate(id,{key:randomUUID(),revision:bought.revision,appRevision:bought.appRevision,command:{action:"care_start",id:session,kind:"feed",item:"bone"}},bathAt);
+ const reservedReload=await petRepository.get(id,bathAt);assert.equal(reservedReload.view!.care!.pending!.id,session);assert.equal(reservedReload.view!.care!.inventory.bone,2);
+ const finish:PetRequest={key:randomUUID(),revision:reserved.revision,appRevision:reserved.appRevision,command:{action:"care_complete",id:session}};
+ const fed=await petRepository.mutate(id,finish,bathAt);assert.equal(fed.view!.care!.inventory.bone,1);assert.equal(fed.view!.care!.affinity,9);assert.equal(fed.view!.care!.pending,null);
+ assert.equal((await petRepository.mutate(id,finish,bathAt)).duplicate,true);
+ const fedReload=await petRepository.get(id,bathAt);assert.equal(fedReload.view!.care!.affinity,9);assert.equal(fedReload.view!.care!.balance,19);
+ stage="concurrent purchases spend once";
+ const purchases=await Promise.allSettled(["meat","star"].map(item=>petRepository.mutate(id,{key:randomUUID(),revision:fedReload.revision,appRevision:fedReload.appRevision,command:{action:"buy",item:item as "meat"|"star"}},bathAt)));
+ assert.equal(purchases.filter(r=>r.status==="fulfilled").length,1);assert.equal(purchases.filter(r=>r.status==="rejected").length,1);
+ const final=await petRepository.get(id,bathAt);assert.ok([7,11].includes(final.view!.care!.balance));assert.equal(final.view!.care!.affinity,9);assert.equal((await petRepository.get(other,bathAt)).document,null);
  stage="cascade delete";await db.delete(userStates).where(eq(userStates.userId,id));assert.equal((await db.select().from(petCompanions).where(eq(petCompanions.userId,id))).length,0);
- console.log("PASS: pet adoption, idempotent retry, concurrent CAS, isolation, persistence, atomic sleep correction/rollback, bath save/reload/cooldown/retry, cascade cleanup.");
+ console.log("PASS: pet adoption, idempotent retry, concurrent CAS, account isolation, atomic sleep correction/rollback, bath cooldown, coin/stock/affinity persistence, reservation reload, duplicate completion, concurrent purchases, cascade cleanup.");
 }catch(e){console.error(`FAIL pet DB integration at ${stage}`);if(e instanceof assert.AssertionError)console.error(e.message);process.exitCode=1;}finally{await db.delete(userStates).where(eq(userStates.userId,id));await db.$client.end();}

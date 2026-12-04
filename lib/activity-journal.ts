@@ -2,6 +2,7 @@ import type { AppState } from "./model";
 import { type PetDocument,type PetRequest } from "./pet-model";
 import { newPetDocument } from "./pet-engine";
 import { applyPetCommand } from "./pet-actions";
+import { earnedCoins,reconcilePetCare } from "./pet-care";
 import type { SleepRecord } from "./sleep";
 
 export { activityJournalSchema,type ActivityJournal,type ActivityExecution } from "./activity-journal-model";
@@ -15,6 +16,8 @@ export function humanDocument(app:AppState|null,legacy?:PetDocument|null):PetDoc
 }
 export const isActivityCommand=(request:PetRequest)=>["record","edit","cancel","feeling"].includes(request.command.action);
 export function applyJournalCommand(old:PetDocument|null,app:AppState,input:PetRequest,now=new Date(),sleep:SleepRecord[]=[]){
+  if(old)old=reconcilePetCare(old,app.activityJournal?.records??old.records,now);
+  const beforeCoins=old?.care?earnedCoins(old.care):0;
   const human=humanDocument(app,old);
   if(isActivityCommand(input)){
     // The game compactor must not drop human records. An early seed keeps all existing facts;
@@ -26,8 +29,8 @@ export function applyJournalCommand(old:PetDocument|null,app:AppState,input:PetR
     const records=[...new Map([...preserved,...result.document.records].map(r=>[r.id,r])).values()];
     const journal:ActivityJournal={records,receipts:result.document.receipts};
     activityJournalSchema.parse(journal);
-    const document=old?{...old,records:records.filter(r=>r.end>=old.seed.at),receipts:result.document.receipts}:null;
-    return {document,app:{...result.app,activityJournal:journal},reactionId:document?result.reactionId:undefined};
+    const document=old?reconcilePetCare({...old,records:records.filter(r=>r.end>=old.seed.at),receipts:result.document.receipts},records,now):null;
+    return {document,app:{...result.app,activityJournal:journal},reactionId:document?result.reactionId:undefined,coinChange:document?.care?earnedCoins(document.care)-beforeCoins:0};
   }
   const result=applyPetCommand(old,app,input,now,sleep);
   // Adoption/reset changes the game only. Pre-adoption human records earn no retroactive XP.

@@ -5,7 +5,7 @@ import type { SleepRecord } from "./sleep";
 import { calculatePet,compactPet,newPetDocument } from "./pet-engine";
 import { PetError,sourceKey,type PetDocument,type PetExecution,type PetRequest,type PetSource } from "./pet-model";
 import { executionMinutes,executionsOverlap,validExecutionBreaks } from "./pet-execution";
-import { petHygiene } from "./pet-hygiene";
+import { applyCareCommand } from "./pet-care";
 
 export function relatedSources(app:AppState,source:PetSource):PetSource[]{
   if(source.kind==="todo"){
@@ -86,12 +86,9 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
     doc=newPetDocument(cmd.name,input.key,now);
   }else{
     if(!doc)throw new PetError("먼저 강아지와 함께 시작해주세요.",409);
-    if(cmd.action==="bathe"){
-      if(!petHygiene(doc,now).canBathe)throw new PetError("목욕을 이미 마쳤어요. 24시간 뒤에 다시 목욕할 수 있어요.",409);
-      doc.lastBathedAt=at;
-    }
+    if(["bathe","buy","care_start","care_complete","care_cancel"].includes(cmd.action))applyCareCommand(doc,cmd,input.key,now);
     if(cmd.action==="settings"){doc.name=cmd.name;doc.visible=cmd.visible;doc.reducedMotion=cmd.reducedMotion;}
-    if(cmd.action==="reset")doc=newPetDocument(doc.name,input.key,now);
+    if(cmd.action==="reset"){const care=doc.care,lastBathedAt=doc.lastBathedAt;doc=newPetDocument(doc.name,input.key,now);if(care)doc.care={...care,pending:null};doc.lastBathedAt=lastBathedAt;}
     if(cmd.action==="record"||cmd.action==="edit"){
       const v=cmd.record,start=Date.parse(v.start),end=Date.parse(v.end),earliest=Date.parse(doc.seed.at);
       if(end>now.getTime()||end<earliest||start>end||end-start>24*3600000||(v.type!=="meal"&&start===end)||(v.type==="meal"&&(start!==end||!v.fullness)))throw new PetError("실제 시각·분량을 확인해주세요. 최근 90일의 기록만 정정할 수 있어요.");

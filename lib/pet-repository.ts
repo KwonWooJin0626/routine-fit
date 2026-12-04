@@ -12,6 +12,7 @@ import { executionsOverlap } from "./pet-execution";
 import { syncStoredRecommendations } from "./recommendation-repository";
 
 import { applyJournalCommand,humanDocument } from "./activity-journal";
+import { reconcilePetCare } from "./pet-care";
 
 type DB=ReturnType<typeof getDb>;
 export type PetTransaction=Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -24,10 +25,11 @@ export const petRepository={
       if(!user)return {document:null,view:null,revision:0,appRevision:0};
       const [row]=await tx.select().from(petCompanions).where(eq(petCompanions.userId,userId));
       if(!row)return {document:null,view:null,revision:0,appRevision:user.revision};
-      const old=readPetDocument(row.payload),document=compactPet(old,now);let revision=row.revision;
+      const old=readPetDocument(row.payload);let revision=row.revision;
       const app=stateSchema.parse(JSON.parse(user.payload));
+      const document=reconcilePetCare(compactPet(old,now),app.activityJournal?.records??old.records,now);
       if(!app.activityJournal){app.activityJournal={records:old.records,receipts:old.receipts};user.revision++;await tx.update(userStates).set({payload:JSON.stringify(app),revision:user.revision,updatedAt:now.toISOString()}).where(eq(userStates.userId,userId));}
-      if(document.seed.at!==old.seed.at){revision++;await tx.update(petCompanions).set({payload:JSON.stringify(document),revision,updatedAt:now.toISOString()}).where(eq(petCompanions.userId,userId));}
+      if(JSON.stringify(document)!==JSON.stringify(old)){revision++;await tx.update(petCompanions).set({payload:JSON.stringify(document),revision,updatedAt:now.toISOString()}).where(eq(petCompanions.userId,userId));}
       return {document,view:companionView(document,app,now),revision,appRevision:user.revision};
     });
   },
@@ -44,7 +46,7 @@ export const petRepository={
       if(result.document)await tx.insert(petCompanions).values(values).onConflictDoUpdate({target:petCompanions.userId,set:values});
       await tx.update(userStates).set({payload:JSON.stringify(result.app),revision:appRevision,updatedAt:now.toISOString()}).where(eq(userStates.userId,userId));
       await syncStoredRecommendations(tx,userId,app,result.app,undefined,now);
-      return {document:result.document,view:result.document?companionView(result.document,result.app,now):null,revision:result.document?revision:0,appRevision,app:result.app,reactionId:result.reactionId};
+      return {document:result.document,view:result.document?companionView(result.document,result.app,now):null,revision:result.document?revision:0,appRevision,app:result.app,reactionId:result.reactionId,coinChange:"coinChange" in result?result.coinChange:0};
     });
   },
 };

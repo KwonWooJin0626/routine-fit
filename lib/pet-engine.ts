@@ -2,6 +2,7 @@ import { localDate } from "./model";
 import { initialPetStats,PET_SLEEP_FULLNESS_DECAY_PER_MINUTE,PET_FULLNESS_DECAY_PER_HOUR,PET_IDLE_STAMINA_PER_HOUR,PET_IDLE_STRESS_PER_HOUR,PET_IDLE_RECOVERY_MINUTES_PER_DAY,type EffectType,type PetDocument,type PetEffect,type PetExecution,type PetStats,type PetView } from "./pet-model";
 import { executionSegments } from "./pet-execution";
 import { petHygiene } from "./pet-hygiene";
+import { newPetCare,petCareView } from "./pet-care";
 
 const MINUTE=60000,DAY=86400000;
 export const petActivityRates:Record<EffectType,readonly [stamina:number,stress:number,learningXP:number,fitnessXP:number]>={study:[-3,5,5,0],work:[-4,8,4,0],exercise:[-8,5,0,6],growth:[-2,2,4,0],social:[-3,-3,0,0],sleep:[4,-2,0,0],rest:[4,-2,0,0],leisure:[2,-1.5,0,0],none:[0,0,0,0],meal:[0,0,0,0],commute:[-2,2,0,0]};
@@ -72,10 +73,10 @@ export function calculatePet(doc:PetDocument,now=new Date()):PetView&{lastEviden
     instantaneous(until);
   }
   const reasons=[s.fullness<=30?"포만감 기록이 낮아요":"",s.stress>=80?"기록 기준 스트레스가 높아요":""].filter(Boolean);
-  return {profile:{name:doc.name,visible:doc.visible,reducedMotion:doc.reducedMotion,adoptedAt:doc.adoptedAt,archivedCount:doc.archivedCount},stats:s,hygiene:petHygiene(doc,now),
+  return {profile:{name:doc.name,visible:doc.visible,reducedMotion:doc.reducedMotion,adoptedAt:doc.adoptedAt,archivedCount:doc.archivedCount},stats:s,hygiene:petHygiene(doc,now),care:petCareView(doc,now),
     baseState:petBaseState(s.fullness,s.stress),reasons,evaluatedAt:new Date(at).toISOString(),changes:[...effects.values()].sort((a,b)=>b.end.localeCompare(a.end)),todayFitnessXP:fitnessByDate[localDate(now)]??0,pausedByGap:at-lastEvidence>=DAY,lastEvidenceAt:new Date(lastEvidence).toISOString()};
 }
-export function newPetDocument(name:string,id:string,now:Date):PetDocument{const at=now.toISOString();return {version:1,ruleVersion:"2026-11-pet-v2",lifecycleId:id,adoptedAt:at,name,visible:true,reducedMotion:false,records:[],seed:{at,lastEvidenceAt:at,stats:initialPetStats()},archivedCount:0,receipts:[]};}
+export function newPetDocument(name:string,id:string,now:Date):PetDocument{const at=now.toISOString();return {version:1,ruleVersion:"2026-11-pet-v2",lifecycleId:id,adoptedAt:at,care:newPetCare(now),name,visible:true,reducedMotion:false,records:[],seed:{at,lastEvidenceAt:at,stats:initialPetStats()},archivedCount:0,receipts:[]};}
 export function compactPet(doc:PetDocument,now:Date):PetDocument{
   const cutoff=new Date(`${localDate(new Date(now.getTime()-90*DAY))}T00:00:00+09:00`);
   if(cutoff.getTime()<=new Date(doc.seed.at).getTime())return doc;

@@ -47,7 +47,8 @@ test("목욕 완료 후 24시간 전에는 다시 사용할 수 없고 정확히
  const now=later(1500),washed=applyPetCommand(doc(),app(),request({action:"bathe"}),now).document;
  assert.throws(()=>applyPetCommand(washed,app(),request({action:"bathe"}),new Date(now.getTime()+BATH_INTERVAL_MS-1)),/24시간/);
  const next=new Date(now.getTime()+BATH_INTERVAL_MS);assert.equal(petHygiene(washed,next).dirty,true);
- assert.equal(applyPetCommand(washed,app(),request({action:"bathe"}),next).document.lastBathedAt,next.toISOString());
+ const stocked=applyPetCommand(washed,app(),request({action:"buy",item:"soap"}),next).document;
+ assert.equal(applyPetCommand(stocked,app(),request({action:"bathe"}),next).document.lastBathedAt,next.toISOString());
 });
 test("목욕 시각은 오래된 기록 요약·활동 기록 변경·JSON 재조회 후에도 유지된다",()=>{
  const now=later(1500),washed=applyPetCommand(doc(),app(),request({action:"bathe"}),now).document;
