@@ -3,9 +3,10 @@ import { localDate } from "./model";
 import { getRoutineCatalog } from "./routine-catalog";
 import { RECOMMENDATION_VERSION,RecommendationError,type RecommendationDocument,type RecommendationEvent,type RecommendationIntent,type RecommendationMemory,type RecommendationRequest,type RecommendationSignal } from "./recommendation-model";
 import { observeMLRecommendation,syncMLOutcomes } from "./routine-ml";
+import { buildRoutineEvidence } from "./routine-evidence";
 
-const aliases:Record<string,string>={"activity-reading-read":"growth-reading","activity-study-focus":"growth-focus","mind-read":"growth-reading","mind-focus-read":"growth-reading","mind-priority":"growth-priority","mind-good":"growth-reflect","mind-screen":"growth-pause-screen","sleep-read":"growth-reading-essay","sleep-music":"growth-music-ambient","mind-music":"growth-music-piano"};
-export function canonicalRoutineId(r:Pick<Routine,"id"|"activity">|string){const id=typeof r==="string"?r:r.id;return aliases[id]??id;}
+import { canonicalRoutineId } from "./routine-identity";
+export { canonicalRoutineId } from "./routine-identity";
 const daysApart=(a:string,b:string)=>(Date.parse(`${a}T00:00:00+09:00`)-Date.parse(`${b}T00:00:00+09:00`))/86400000;
 export function compactRecommendationDocument(doc:RecommendationDocument,now=new Date()):RecommendationDocument{const today=localDate(now);return {...doc,signals:doc.signals.filter(s=>daysApart(today,s.date)<=89),batches:doc.batches.filter(b=>daysApart(today,b.meta.date)<=89).slice(-180)};}
 function signal(doc:RecommendationDocument,r:Routine,date:string){const id=canonicalRoutineId(r);let row=doc.signals.find(s=>s.date===date&&s.canonicalId===id);if(!row){row={date,canonicalId:id,title:r.title,routineIds:[r.id],interestWeight:0};doc.signals.push(row);}if(!row.routineIds.includes(r.id))row.routineIds.push(r.id);row.routineIds=row.routineIds.slice(-20);return row;}
@@ -37,6 +38,14 @@ export function syncRecommendationState(doc:RecommendationDocument,before:AppSta
       if(r.source==="catalog"){s.selected=true;s.catalogSeen=true;s.interestWeight=1;}
     }
     for(const s of doc.signals.filter(s=>s.date===day.date))if(!day.routines.some(r=>canonicalRoutineId(r)===s.canonicalId)&&!s.removed&&s.status!=="done"&&s.status!=="partial")s.withdrawn=true;
+  }
+  const observations=buildRoutineEvidence(after,today,now,undefined,90).observations;
+  for(const s of doc.signals){
+    const matches=observations.filter(o=>o.routineSources.some(p=>p.date===s.date&&s.routineIds.includes(p.id))||o.plans.some(p=>p.source.date===s.date&&p.canonicalId===s.canonicalId));
+    const known=matches.filter(o=>o.plannedMinutes!==null&&o.plannedMinutes>0),actual=matches.reduce((n,o)=>n+o.actualMinutes,0),planned=known.reduce((n,o)=>n+o.plannedMinutes!,0);
+    s.actualMinutes=matches.length?actual:undefined;s.plannedMinutes=planned||undefined;
+    s.executionValue=planned?known.reduce((n,o)=>n+o.ratio!*o.plannedMinutes!,0)/planned:matches.length&&s.status==="done"?1:undefined;
+    s.checkedOnly=(s.status==="done"||s.status==="partial")&&s.executionValue===undefined;
   }
   if(!intent){syncMLOutcomes(doc,after,now);return;}
   if(intent.date>today)throw new RecommendationError("미래 날짜의 선호 반응은 저장할 수 없어요.");
@@ -74,10 +83,10 @@ export function recommendationMemory(doc:RecommendationDocument,revision=0,now=n
       if(s.recommendationSeen&&age<3)dates.push(s.date);
       if(s.interestWeight>0){is+=d*s.interestWeight;ins+=d*s.interestWeight;}else if(s.catalogSeen)ins+=d*.1;
       const reason=s.skipReason,preferenceSkip=reason==="unsuitable",censored=["time","tired","pain","schedule","condition"].includes(reason??"")||s.censored;
-      if(s.status==="done"||s.status==="partial"){es+=d*(s.status==="done"?1:.5);en+=d;}
+      if(s.executionValue!==undefined){es+=d*s.executionValue;en+=d;}
+      else if((s.status==="done"||s.status==="partial")&&!s.checkedOnly){es+=d*(s.status==="done"?1:.5);en+=d;}
       else if(!s.removed&&!s.withdrawn&&!censored&&!preferenceSkip){
         if(s.status==="skipped")en+=d;
-        else if(s.recommendationSeen&&now.getTime()>Date.parse(`${s.date}T00:00:00+09:00`)+36*3600000)en+=d*.1;
       }
       if(s.removed){const r=s.removalReason??"generic",w=r==="generic"?.25:["dislike","never"].includes(r)?1:0;ds+=d*w;dn+=d*w;}
       else if(preferenceSkip){ds+=d;dn+=d;}

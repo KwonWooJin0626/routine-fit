@@ -5,7 +5,7 @@ import { contentInterests,type ContentInterest } from "./media";
 export const ML_SCHEMA="routine-completion-v1";
 export const ML_FAMILIES=["reading","music","study","planning","reflection","exercise","food","rest","organize","career","language"] as const;
 export const ML_FEATURES=["context_score","prior_execution","prior_interest","prior_deletion","prior_observations","repeat_factor","duration_minutes","overhead_minutes","available_minutes","budget_fraction","linked_schedule","planned_style","reported_condition","energy","busy","weekday_sin","weekday_cos","hour_sin","hour_cos",...ML_FAMILIES.map(f=>`family_${f}`),...contentInterests.map(i=>`interest_${i.id}`)];
-export type MLObservation={exposedAt:string;position:number;preexisting:boolean;withdrawn:boolean;status?:"done"|"partial"|"skipped";reason?:string;updatedAt:string};
+export type MLObservation={exposedAt:string;position:number;preexisting:boolean;withdrawn:boolean;status?:"done"|"partial"|"skipped";reason?:string;verified?:boolean;updatedAt:string};
 export type MLChoice={id:string;routineId:string;definition:string;features:number[];ruleScore:number;observation?:MLObservation};
 export type MLLearning={schema:typeof ML_SCHEMA;createdAt:string;choices:MLChoice[];shadow?:{modelId:string;topIds:string[];elapsedMs:number}};
 export function routineMLSignature(r:Routine){
@@ -41,7 +41,8 @@ export function syncMLOutcomes(doc:RecommendationDocument,app:AppState,now:Date)
       const status=routine?day!.statuses[routine.id]:active&&signal?.removed?signal.status:undefined;
       const reason=routine?day!.notes[routine.id]:signal?.removed?`removed:${signal.removalReason??"generic"}`:undefined;
       const withdrawn=!active||(!routine&&!signal?.removed)||!!routine?.held||!!routine&&routineMLSignature(routine)!==choice.definition||!routine&&obs.withdrawn;
-      if(obs.status!==status||obs.reason!==reason||obs.withdrawn!==withdrawn){Object.assign(obs,{status,reason,withdrawn,updatedAt:now.toISOString()});}
+      const verified=signal?.executionValue!==undefined;
+      if(obs.status!==status||obs.reason!==reason||obs.withdrawn!==withdrawn||obs.verified!==verified){Object.assign(obs,{status,reason,withdrawn,verified,updatedAt:now.toISOString()});}
     }
   }
 }
@@ -60,7 +61,8 @@ export function routineTrainingDataset(doc:RecommendationDocument|null,now=new D
       const available=Math.max(Date.parse(`${batch.meta.date}T00:00:00+09:00`)+36*3600000,Date.parse(o.updatedAt));
       if(!Number.isFinite(available)||now.getTime()<available){drop("outcome_window_open");continue;}
       let label:0|1;
-      if(o.status==="done")label=1;
+      if(o.status==="done"&&o.verified)label=1;
+      else if(o.status==="done"){drop("unverified_completion");continue;}
       else if((o.status==="skipped"&&o.reason==="unsuitable")||["removed:dislike","removed:never"].includes(o.reason??""))label=0;
       else {drop(o.status==="partial"?"partial_separate":o.status||o.reason?"context_or_unspecified_skip":"unknown_outcome");continue;}
       const selection=batch.choices.find(v=>v.canonicalId===c.id);

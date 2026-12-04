@@ -19,6 +19,8 @@ function fixture(){
   return {state,doc,day,audit:audit!,expose};
 }
 
+function verifiedComplete(f:ReturnType<typeof fixture>,id=f.day.routines[0].id){const r=f.day.routines.find(r=>r.id===id)!,end=new Date(now.getTime()+1000).toISOString();f.day.statuses[id]="done";f.state.activityJournal={records:[{id:"verified-activity",title:r.title,type:"study",start:new Date(Date.parse(end)-r.minutes*60000).toISOString(),end,intensity:"moderate",status:"done",cancelled:false,feeling:"same",updatedAt:end,sources:[{kind:"routine",id,date}],plans:[{source:{kind:"routine",id,date},minutes:r.minutes,capturedAt:end,canonicalId:f.audit.choices.find(c=>c.routineId===id)!.canonicalId}]}],receipts:[]};}
+
 test("학습 입력은 추천 당시 숫자로 고정되고 이름·제목·이후 결과를 포함하지 않는다",()=>{
   const {state,doc,audit}=fixture(),features=structuredClone(audit.learning!.choices[0].features);
   assert.equal(features.length,ML_FEATURES.length);assert.ok(features.every(Number.isFinite));assert.equal(features[ML_FEATURES.indexOf("interest_happiness")],1);
@@ -32,7 +34,7 @@ test("노출하지 않은 후보·이전 버전·위조한 위치는 학습 정�
 });
 test("정확한 추천 묶음의 실제 노출은 한 번 기록하고 확정 유예 뒤 완료만 양성으로 내보낸다",()=>{
   const f=fixture();f.expose();f.expose();assert.equal(f.audit.learning!.choices.filter(c=>c.observation).length,1);
-  f.day.statuses[f.day.routines[0].id]="done";syncRecommendationState(f.doc,null,f.state,undefined,new Date(now.getTime()+1000));
+  verifiedComplete(f);syncRecommendationState(f.doc,null,f.state,undefined,new Date(now.getTime()+1000));
   assert.equal(routineTrainingDataset(f.doc,now).rows.length,0);
   const exported=routineTrainingDataset(f.doc,later);assert.equal(exported.rows.length,1);assert.equal(exported.rows[0].label,1);assert.equal(exported.rows[0].group,"rec-fixture");assert.ok(!JSON.stringify(exported).includes("합성 학습 계정"));
 });
@@ -52,7 +54,7 @@ test("싫어함 삭제만 음성이고 완료 후 정리는 완료를 보존하�
   const f=fixture();f.expose();const before=structuredClone(f.state),r=f.day.routines[0];f.day.routines=f.day.routines.slice(1);syncRecommendationState(f.doc,before,f.state,{kind:"remove",date,routineId:r.id},now);assert.equal(routineTrainingDataset(f.doc,later).rows.length,0);
   applyRecommendationRequest(f.doc,f.state,{action:"exclude",date,routineId:r.id,reason:"dislike"},now);assert.equal(routineTrainingDataset(f.doc,later).rows[0].label,0);
   const removed=structuredClone(f.state);f.day.routines.unshift(r);syncRecommendationState(f.doc,removed,f.state,{kind:"restore",date,routineId:r.id},now);assert.equal(routineTrainingDataset(f.doc,later).rows.length,0);
-  f.day.statuses[r.id]="done";syncRecommendationState(f.doc,null,f.state,undefined,now);const completed=structuredClone(f.state);f.day.routines=f.day.routines.slice(1);syncRecommendationState(f.doc,completed,f.state,{kind:"remove",date,routineId:r.id},now);assert.equal(routineTrainingDataset(f.doc,later).rows[0].label,1);
+  verifiedComplete(f,r.id);syncRecommendationState(f.doc,null,f.state,undefined,new Date(now.getTime()+1000));const completed=structuredClone(f.state);f.day.routines=f.day.routines.slice(1);syncRecommendationState(f.doc,completed,f.state,{kind:"remove",date,routineId:r.id},new Date(now.getTime()+1000));assert.equal(routineTrainingDataset(f.doc,later).rows[0].label,1);
 });
 test("사용자가 내용을 바꾼 루틴의 완료를 원래 추천 후보의 성공으로 학습하지 않는다",()=>{
   const f=fixture();f.expose();f.day.routines[0].title="완전히 다른 직접 활동";f.day.statuses[f.day.routines[0].id]="done";syncRecommendationState(f.doc,null,f.state,undefined,now);assert.equal(routineTrainingDataset(f.doc,later).rows.length,0);

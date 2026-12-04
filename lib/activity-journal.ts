@@ -4,6 +4,12 @@ import { newPetDocument } from "./pet-engine";
 import { applyPetCommand } from "./pet-actions";
 import { earnedCoins,reconcilePetCare } from "./pet-care";
 import type { SleepRecord } from "./sleep";
+import { syncTodoRecordTitles } from "./todo-title-sync";
+
+export function protectsActivityJournal(before:AppState,after:AppState){
+ const expected=before.activityJournal?{...before.activityJournal,records:syncTodoRecordTitles(before,after,before.activityJournal.records)}:undefined;
+ return JSON.stringify(expected)===JSON.stringify(after.activityJournal);
+}
 
 export { activityJournalSchema,type ActivityJournal,type ActivityExecution } from "./activity-journal-model";
 import { activityJournalSchema,type ActivityJournal } from "./activity-journal-model";

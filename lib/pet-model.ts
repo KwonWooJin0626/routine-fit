@@ -13,6 +13,8 @@ export const PET_IDLE_STRESS_PER_HOUR=.1;
 export const PET_IDLE_RECOVERY_MINUTES_PER_DAY=360;
 export const petSourceSchema=z.object({kind:z.enum(["routine","planner","todo","sleep","manual"]),id:z.string().min(1).max(150),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).strict();
 export type PetSource=z.infer<typeof petSourceSchema>;
+export const executionPlanSchema=z.object({source:petSourceSchema,minutes:z.number().min(0).max(1440),capturedAt:z.string().datetime(),start:z.string().datetime().optional(),end:z.string().datetime().optional(),mental:z.number().int().min(1).max(5).optional(),physical:z.number().int().min(1).max(5).optional(),canonicalId:z.string().max(100).optional(),family:z.string().max(40).optional(),effect:z.enum(effectTypes).optional()}).strict();
+export type ExecutionPlan=z.infer<typeof executionPlanSchema>;
 export const sourceKey=(s:PetSource)=>`${s.kind}:${s.date}:${s.id}`;
 const burdenRating=z.number().int().min(1).max(5);
 const burdenPair=z.object({mental:burdenRating.optional(),physical:burdenRating.optional()}).strict();
@@ -25,7 +27,7 @@ export const executionInputSchema=z.object({
   source:petSourceSchema,status:z.enum(["done","partial"]).default("done"),linkTo:z.string().max(100).optional(),
 }).strict();
 export type ExecutionInput=z.infer<typeof executionInputSchema>;
-export type PetExecution=Omit<ExecutionInput,"source"|"linkTo">&{growthKind?:"task"|"reading"|"walk"|"cardio";id:string;sources:PetSource[];cancelled:boolean;cancelledStatus?:"skipped";feeling:"fresh"|"same"|"tired";updatedAt:string};
+export type PetExecution=Omit<ExecutionInput,"source"|"linkTo">&{plans?:ExecutionPlan[];growthKind?:"task"|"reading"|"walk"|"cardio";id:string;sources:PetSource[];cancelled:boolean;cancelledStatus?:"skipped";feeling:"fresh"|"same"|"tired";updatedAt:string};
 export type PetStats={stamina:number;maxStamina:number;stress:number;fullness:number;fitnessXP:number;fitnessTotalXP:number;learningXP:number;learningTotalXP:number;learningLevel:number};
 export const initialPetStats=():PetStats=>({stamina:80,maxStamina:100,stress:30,fullness:60,fitnessXP:0,fitnessTotalXP:0,learningXP:0,learningTotalXP:0,learningLevel:1});
 export type PetSeed={at:string;lastEvidenceAt:string;stats:PetStats};

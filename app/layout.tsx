@@ -10,6 +10,7 @@ import "./first-steps.css";
 import "./planner-time-edit.css";
 import "./companion-progress.css";
 import "./planner-compact.css";
+import "./routine-evidence.css";
 
 export const metadata: Metadata = {
   title: "ROUTINE FIT — 오늘의 작은 실천, 나다운 성장",

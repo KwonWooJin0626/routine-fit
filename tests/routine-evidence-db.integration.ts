@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { parseEnv } from "node:util";
+import { eq } from "drizzle-orm";
+import { getDb } from "../db";
+import { userStates,recommendationProfiles } from "../db/schema";
+import { petRepository } from "../lib/pet-repository";
+import { recommendationRepository } from "../lib/recommendation-repository";
+import { defaultAnswers,defaultSchedule,initialCheckin,localDate,type AppState,type Routine } from "../lib/model";
+import { emptyBasicProfile } from "../lib/basic-profile";
+import { plannerBlockSchema } from "../lib/planner-model";
+import { buildPlannedDay } from "../lib/planner";
+import { protectsActivityJournal } from "../lib/activity-journal";
+
+const production=parseEnv(await readFile(".env.production.local","utf8"));assert.ok(process.env.DATABASE_URL&&process.env.DATABASE_URL!==production.DATABASE_URL,"Separate development DB required");
+const db=getDb(),id=`qa_routine_evidence_${randomUUID()}`,other=id+"_other",date=localDate(),now=new Date(date+"T16:00:00+09:00"),at=now.toISOString(),time=(h:string)=>new Date(date+"T"+h+":00+09:00").toISOString();
+const answers={...defaultAnswers,name:"추천 통합 검증",basic:emptyBasicProfile()},checkin={...initialCheckin(answers),reported:true,energy:3,stress:3,minutes:30};
+const routine:Routine={id:"growth-focus",title:"집중 60분",category:"mind",detail:"집중",reason:"검증",minutes:60,when:"12:00",fallback:"짧게",source:"auto",activity:{domain:"study",id:"focus",goalMinutes:60,linkedEvent:`plan-class-${date}`}};
+const app:AppState={version:1,consentAt:at,consentVersion:"2026-10-growth-v1",answers,schedule:defaultSchedule,inbody:[],days:[{date,routines:[routine],checkin,statuses:{},notes:{},mode:"core",timeline:[],warnings:[]}],planner:{setupComplete:true,templates:[],blocks:[plannerBlockSchema.parse({id:"class",title:"집중",category:"study",kind:"once",date,weekdays:[],start:"12:00",end:"13:00",mental:3,physical:2,mentalSource:"user",physicalSource:"user",location:"",task:"",shade:2})]}};
+let stage="setup";
+try{
+ await db.insert(userStates).values({userId:id,payload:JSON.stringify(app),revision:1,updatedAt:at});
+ stage="actual execution snapshot persistence";
+ const result=await petRepository.mutate(id,{key:randomUUID(),revision:0,appRevision:1,command:{action:"record",record:{title:"집중",type:"study",start:time("12:00"),end:time("12:30"),intensity:"moderate",status:"partial",source:{kind:"planner",id:"class",date},burden:{actual:{mental:4,physical:2}}}}},now);
+ const [saved]=await db.select().from(userStates).where(eq(userStates.userId,id));const stored=JSON.parse(saved.payload) as AppState,record=stored.activityJournal!.records[0];assert.equal(record.plans![0].minutes,60);assert.equal(record.plans![0].mental,3);
+ const first=await recommendationRepository.get(id,now,true);assert.equal(first.document!.signals[0].executionValue,.5);assert.equal(first.document!.signals[0].actualMinutes,30);assert.equal(first.document!.signals[0].plannedMinutes,60);
+ stage="plan edit cannot rewrite actual snapshot";
+ const edited=structuredClone(stored);edited.planner!.blocks[0].end="14:00";edited.days[0].routines[0].minutes=120;assert.ok(protectsActivityJournal(stored,edited));const forged=structuredClone(edited);forged.activityJournal!.records[0].plans![0].minutes=1;assert.equal(protectsActivityJournal(stored,forged),false);
+ await db.update(userStates).set({payload:JSON.stringify(edited),revision:saved.revision+1}).where(eq(userStates.userId,id));
+ stage="server-owned evidence + recommendation audit";
+ const day=await recommendationRepository.plan(id,options=>{assert.equal(options.evidence!.summary.comparedPlannedMinutes,60);assert.equal(options.evidence!.summary.actualMinutes,30);return buildPlannedDay(answers,checkin,"core",defaultSchedule,edited.days,undefined,date,true,edited.planner,options);},now,{planner:edited.planner,schedule:defaultSchedule,checkin});
+ assert.ok(day.recommendation?.evidenceKey);assert.ok(day.routines.filter(r=>r.source==="auto"&&!edited.days[0].statuses[r.id]).every(r=>r.basis));
+ const loaded=await recommendationRepository.get(id,now,true);assert.equal(loaded.document!.batches.at(-1)!.meta.evidenceKey,day.recommendation!.evidenceKey);assert.ok(loaded.document!.batches.at(-1)!.choices.every(c=>c.parts.workload!==undefined));
+ assert.equal((await recommendationRepository.get(other,now,true)).document,null);
+ stage="CAS + cancellation rebuild";
+ await assert.rejects(petRepository.mutate(id,{key:randomUUID(),revision:0,appRevision:result.appRevision,command:{action:"cancel",id:record.id}},now),/다른 창/);
+ await petRepository.mutate(id,{key:randomUUID(),revision:0,appRevision:saved.revision+1,command:{action:"cancel",id:record.id}},now);
+ const cancelled=await recommendationRepository.get(id,now,true);assert.equal(cancelled.document!.signals[0].executionValue,undefined);assert.equal(cancelled.memory.stats[routine.id].execution,.5);
+ console.log("PASS: actual execution → frozen plan/actual minutes → account-scoped recommendation evidence/audit → reload → correction/cancel; CAS and other-account isolation verified.");
+}catch(e){console.error(`FAIL routine evidence DB at ${stage}`);if(e instanceof assert.AssertionError)console.error(e.message);else if(e instanceof Error){console.error(e.name);if("issues" in e)console.error(JSON.stringify((e.issues as {path:unknown;message:string}[]).map(v=>({path:v.path,message:v.message}))));}process.exitCode=1;}finally{await db.delete(userStates).where(eq(userStates.userId,id));assert.equal((await db.select().from(recommendationProfiles).where(eq(recommendationProfiles.userId,id))).length,0);await db.$client.end();}

@@ -51,7 +51,7 @@ export function holdUnsafeRoutines(routines:Routine[], checkin:Checkin, movement
   });
 }
 
-export function buildTimeline(routines: Routine[], s: Schedule): { timeline: TimelineItem[]; warnings: string[] } {
+export function buildTimeline(routines: Routine[], s: Schedule,notBefore=0): { timeline: TimelineItem[]; warnings: string[] } {
   const errors = scheduleErrors(s);
   if (errors.length) return { timeline: [], warnings: errors };
   const wake = toMinutes(s.wake), rawBed = toMinutes(s.bed), bed = rawBed <= wake ? rawBed + 1440 : rawBed;
@@ -115,7 +115,7 @@ export function buildTimeline(routines: Routine[], s: Schedule): { timeline: Tim
     const sleepPrep = !r.activity && r.category === "sleep" && r.id !== "sleep-caffeine" && r.source !== "custom";
     const afterFood = r.category === "move" && (r.id === "move-break" || r.id === "move-outside");
     const pref = customTime ?? anchor ?? (r.id === "sleep-caffeine" ? caffeineEnd - 30 : sleepPrep ? bed - 10 : r.category === "food" && meal ? absolute(meal.start) - s.buffer - r.minutes : afterFood ? afterMeal : s.peak === "morning" ? wake + 3 * 60 : s.peak === "afternoon" ? wake + 8 * 60 : bed - 3 * 60);
-    const min = customTime !== undefined ? wake : afterFood ? afterMeal : sleepPrep ? Math.max(wake, bed - 60) : wake;
+    const min = Math.max(notBefore,customTime !== undefined ? wake : afterFood ? afterMeal : sleepPrep ? Math.max(wake, bed - 60) : wake);
     const max = customTime !== undefined ? bed : r.id === "sleep-caffeine" ? caffeineEnd : r.category === "food" && meal ? absolute(meal.start) : bed;
     const slot = find(Math.min(bed - slotMinutes, Math.max(wake, pref)), slotMinutes, min, max);
     if (slot === null) warnings.push(`“${r.title}”를 넣을 시간이 부족해요. 대체 행동을 확인해주세요.`);
@@ -128,11 +128,11 @@ export function buildTimeline(routines: Routine[], s: Schedule): { timeline: Tim
   return { timeline: timeline.sort((a, b) => { const n = (t: string) => toMinutes(t) < wake ? toMinutes(t) + 1440 : toMinutes(t); return n(a.start) - n(b.start); }), warnings };
 }
 
-export function reviseDayRoutines(day: Day, routines: Routine[], schedule: Schedule): Day {
+export function reviseDayRoutines(day: Day, routines: Routine[], schedule: Schedule,notBefore=0): Day {
   if(routines.length > MAX_DAILY_ROUTINES) throw new Error(`오늘의 루틴은 최대 ${MAX_DAILY_ROUTINES}개까지 담을 수 있어요.`);
   if(new Set(routines.map(r => r.id)).size !== routines.length) throw new Error("이미 담은 루틴이에요.");
   const ids = new Set(routines.map(r => r.id));
-  const plan = day.mode === "full" ? buildTimeline(routines,schedule) : {timeline:[],warnings:[]};
+  const plan = day.mode === "full" ? buildTimeline(routines,schedule,notBefore) : {timeline:[],warnings:[]};
   const minutes = routines.filter(r=>!r.held&&(!r.activity||day.statuses[r.id]!=="done")).reduce((n,r) => n+r.minutes+(r.activity?.overheadMinutes??0),0);
   const budget=day.planningContext?.effectiveMinutes??day.checkin.minutes;
   if(minutes > budget) plan.warnings.push(`담은 루틴은 총 ${minutes}분으로, ${day.planningContext?"하루 계획을 반영한":"선택한"} ${budget}분보다 많아요. 루틴을 줄이거나 가능한 시간을 조정해주세요.`);
@@ -145,17 +145,18 @@ export function buildDay(a: Answers, c: Checkin, mode: "core" | "full", schedule
   const generation = previous ? (previous.generation ?? 0) + (refresh ? 1 : 0) : 0;
   const retained = previous?.routines.filter(r => (r.source && r.source !== "auto") || !!previous.statuses[r.id]) ?? [];
   const protectedIds = new Set(retained.map(r => r.id));
-  const recommendationCheckin=a.activities?{...c,minutes:Math.max(0,c.minutes-retained.filter(r=>!r.held&&previous?.statuses[r.id]!=="done").reduce((n,r)=>n+r.minutes+(r.activity?.overheadMinutes??0),0))}:c;
+  const evidence=personalization?.evidence;
+  const recommendationCheckin={...c,energy:evidence?.physicalHigh?Math.min(c.energy,2):c.energy,busy:c.busy||!!evidence?.tired,minutes:Math.max(0,c.minutes-retained.filter(r=>!r.held&&previous?.statuses[r.id]!=="done").reduce((n,r)=>n+r.minutes+(r.activity?.overheadMinutes??0),0))};
   let audit:RecommendationAudit|undefined;
   const recommendations = buildRoutines(a,recommendationCheckin,personalization?history:history.filter(d=>d.date!==date),inbody,generation,date,schedule,protectedIds,personalization&&(refresh||!previous)?{...personalization,retained,budget:Math.min(personalization.budget??recommendationCheckin.minutes,recommendationCheckin.minutes),onBatch:b=>{audit=b;personalization.onBatch?.(b);}}:undefined).filter(r => !protectedIds.has(r.id));
   const routines = !refresh && previous ? previous.routines : [...retained,...recommendations].slice(0,MAX_DAILY_ROUTINES);
   let safe=holdUnsafeRoutines(routines,c,a.movementLimit);
   let placementWarnings:string[]=[];
   if(mode==="core"&&safe.some(r=>r.activity&&!r.activity.linkedEvent&&r.when==="계획표 빈 시간에 배치")){
-    const placement=buildTimeline(safe,schedule);placementWarnings=placement.warnings;
+    const placement=buildTimeline(safe,schedule,evidence?.earliestMinute);placementWarnings=placement.warnings;
     safe=safe.map(r=>{if(!r.activity||r.activity.linkedEvent||r.when!=="계획표 빈 시간에 배치")return r;const slot=placement.timeline.find(t=>t.routineId===r.id);return slot?{...r,preferredTime:slot.start,when:`${slot.start} · 일정 사이`}:r;});
   }
-  const result=reviseDayRoutines({date,recommendation:!refresh&&previous?previous.recommendation:audit?.meta,routines:safe,checkin:c,generation,mode,statuses:previous?.statuses ?? {},notes:previous?.notes ?? {},activityFeedback:previous?.activityFeedback,timeline:[],warnings:[]},safe,schedule);
+  const result=reviseDayRoutines({date,recommendation:!refresh&&previous?previous.recommendation:audit?.meta,routines:safe,checkin:c,generation,mode,statuses:previous?.statuses ?? {},notes:previous?.notes ?? {},activityFeedback:previous?.activityFeedback,timeline:[],warnings:[]},safe,schedule,evidence?.earliestMinute);
   if(audit?.meta.limited&&refresh)result.warnings.push(`오늘의 시간·조건에 맞는 새 추천은 ${recommendations.length}개예요. 개수를 채우기 위해 무리한 활동을 더하지 않았어요.`);
   return {...result,warnings:[...result.warnings,...placementWarnings]};
 }

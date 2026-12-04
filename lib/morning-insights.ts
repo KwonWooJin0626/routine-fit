@@ -76,8 +76,8 @@ export function morningAdvice(rows:MorningRecord[],date:string){
     {label:"전날 강아지 체력",...range(row=>row.petStamina,"점")},
   ].filter(row=>row.value):[];
   const tired=current.energy<=2||current.unwell;
-  const highMental=(current.previousMental??0)>=4||(current.highMentalMinutes??0)>=90||(current.petStress??0)>=80;
-  const highPhysical=(current.previousPhysical??0)>=4||(current.highPhysicalMinutes??0)>=90||(current.petStamina!==null&&current.petStamina<=30);
+  const highMental=(current.previousMental??0)>=4||(current.highMentalMinutes??0)>=90;
+  const highPhysical=(current.previousPhysical??0)>=4||(current.highPhysicalMinutes??0)>=90;
   const comparable=past.map(row=>({row,score:morningSimilarity(row,current)})).filter((item):item is {row:MorningRecord;score:number}=>item.score!==null);
   const similar=comparable.filter(item=>item.score>=.8).map(item=>item.row);
   const ready=comparable.length>=14&&similar.length>=5;
@@ -110,7 +110,5 @@ export function morningSimilarity(a:MorningRecord,b:MorningRecord):number|null{
   if(!burden)return null;
   // Rest is comparable only when both days have actual activity coverage.
   if(a.previousActivityMinutes>0&&b.previousActivityMinutes>0)dims.push({weight:15,distance:Math.min(1,Math.abs(a.previousRest-b.previousRest)/120)});
-  if(a.petStress!==null&&b.petStress!==null&&a.petStamina!==null&&b.petStamina!==null)
-    dims.push({weight:10,distance:(Math.abs(a.petStress-b.petStress)/100+Math.min(1,Math.abs(a.petStamina-b.petStamina)/150))/2});
   return 1-dims.reduce((n,d)=>n+d.weight*d.distance,0)/dims.reduce((n,d)=>n+d.weight,0);
 }

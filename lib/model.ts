@@ -118,6 +118,7 @@ export const routineGuidanceSchema = z.object({
 });
 export type RoutineGuidance = z.infer<typeof routineGuidanceSchema>;
 export const routineSchema = z.object({
+  basis:z.object({position:z.number().int().min(0).max(19).optional(),key:z.string().max(40),at:z.string().datetime(),reasons:z.array(z.string().max(200)).max(3),sampleCount:z.number().int().min(0).max(2000),originalMinutes:z.number().min(0).max(120)}).optional(),
   id: z.string().max(100), category: z.enum(["sleep", "food", "move", "mind"]), title: z.string().max(150),
   detail: z.string().max(300), reason: z.string().max(300), minutes: z.number().min(0).max(120),
   when: z.string().max(80), fallback: z.string().max(150),

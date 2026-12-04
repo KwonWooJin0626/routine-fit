@@ -93,7 +93,7 @@ export function buildPlannedDay(a:Answers,c:Checkin,mode:"core"|"full",base:Sche
   const prior=history.find(d=>d.date===date),protectedIds=new Set(prior?.routines.filter(r=>r.source==="custom"||r.source==="catalog"||prior.statuses[r.id]).map(r=>r.id));
   let remaining=context.effectiveMinutes;
   const routines=day.routines.filter(r=>{if(protectedIds.has(r.id)){if(!r.held&&day.statuses[r.id]!=="done")remaining-=r.minutes+(r.activity?.overheadMinutes??0);return true;}if(!refresh&&prior)return true;if(r.minutes+(r.activity?.overheadMinutes??0)>remaining)return false;remaining-=r.minutes+(r.activity?.overheadMinutes??0);return true;}).map(r=>protectedIds.has(r.id)?r:{...r,reason:`${r.reason.split(conditionSummary(adjusted)).join(conditionSummary(c))} 일정의 등록 시간과 확인된 예상 부담을 참고했어요.`.slice(0,300)});
-  day=reviseDayRoutines({...day,checkin:c,planningContext:context},routines,s);
+  day=reviseDayRoutines({...day,checkin:c,planningContext:context},routines,s,personalization?.evidence?.earliestMinute);
   if(remaining<0)day.warnings.push("유지한 루틴이 일정 사이의 여유시간보다 많아요. 직접 담은 루틴과 실천 기록은 보존했으니 가능한 만큼 조정해주세요.");
   if(!routines.length)day.warnings.push("오늘 일정에 여유가 부족해 새로운 건강 루틴을 추가하지 않았어요. 식사·휴식 시간을 먼저 확보해주세요.");
   return day;

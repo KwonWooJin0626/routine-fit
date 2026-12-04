@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     const schedule=scheduleForDate(input.schedule,input.planner,localDate());
     const errors = input.mode === "full" && !input.refresh ? scheduleErrors(schedule) : [];
     if (errors.length) return Response.json({ error: errors.join("\n") }, { status: 400 });
-    const day=await recommendationRepository.plan(user.userId,options=>buildPlannedDay(input.answers,input.checkin,input.mode,input.schedule,input.history,input.inbody,localDate(),input.refresh,input.planner,options));
+    const day=await recommendationRepository.plan(user.userId,options=>buildPlannedDay(input.answers,input.checkin,input.mode,input.schedule,input.history,input.inbody,localDate(),input.refresh,input.planner,options),new Date(),{planner:input.planner,schedule:input.schedule,checkin:input.checkin});
     return Response.json({day, analysis: analyze(input.answers), supplements: supplementGuides(input.answers) }, { headers: { "Cache-Control": "no-store" } });
   } catch { return Response.json({ error: "문진과 일정 입력값을 확인해주세요." }, { status: 400 }); }
 }

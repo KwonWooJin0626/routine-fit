@@ -6,6 +6,7 @@ import { calculatePet,compactPet,newPetDocument } from "./pet-engine";
 import { PetError,sourceKey,type PetDocument,type PetExecution,type PetRequest,type PetSource } from "./pet-model";
 import { executionMinutes,executionsOverlap,validExecutionBreaks } from "./pet-execution";
 import { applyCareCommand } from "./pet-care";
+import { captureExecutionPlans } from "./execution-plan";
 
 export function relatedSources(app:AppState,source:PetSource):PetSource[]{
   if(source.kind==="todo"){
@@ -112,6 +113,7 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
       if(linked){
         if(cmd.action!=="record"||linked.type!==v.type)throw new PetError("같은 종류의 실제 활동만 연결할 수 있어요.");
         linked.sources=[...linked.sources,...sources.filter(s=>!linked.sources.some(p=>sourceKey(p)===sourceKey(s)))];linked.updatedAt=at;
+        linked.plans=captureExecutionPlans(app,linked.sources,now,linked.plans);
       }else{
         if(v.type!=="meal"&&doc.records.some(r=>!r.cancelled&&r.type!=="meal"&&r.id!==oldRecord?.id&&executionsOverlap(r,v)))throw new PetError("실제 수행 시간이 겹쳐요. 시간을 나누거나 같은 활동으로 연결해주세요.",409);
         const plannerSource=sources.find(s=>s.kind==="planner");
@@ -129,6 +131,7 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
           v.type==="exercise"&&/유산소|달리기|러닝|자전거|수영|cardio|running/i.test(v.title)?"cardio":undefined;
         if(todo&&v.title.length<=60){const previous=todo.title;todo.title=v.title;for(const linkedBlock of app.planner?.blocks??[])if(linkedBlock.todoId===todo.id&&linkedBlock.title===previous)linkedBlock.title=v.title;for(const entry of app.planner?.records??[])if(app.planner?.blocks.some(b=>b.id===entry.blockId&&b.todoId===todo.id)&&entry.title===previous)entry.title=v.title;}
         const record:PetExecution={growthKind:oldRecord&&oldRecord.type===v.type?oldRecord.growthKind:growthKind,id:oldRecord?.id??input.key,title:v.title,type:v.type,start:v.start,end:v.end,intensity:v.intensity,burden,fullness:v.type==="meal"?v.fullness:undefined,mealMinutes:v.type==="meal"?v.mealMinutes:undefined,breaks:v.breaks,status:v.status,sources:oldRecord?.sources??sources,cancelled:false,feeling:oldRecord?.feeling??"same",updatedAt:at};
+        record.plans=oldRecord?oldRecord.plans:captureExecutionPlans(app,sources,now);
         doc.records=doc.records.filter(r=>r.id!==record.id);doc.records.push(record);changedId=record.id;
       }
     }

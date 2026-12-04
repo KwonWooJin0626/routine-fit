@@ -2,11 +2,12 @@ import { localDate,toMinutes,toTime,type AppState,type Routine } from "./model";
 import { addDate,blocksForDate,durationOf,occursOn,plannerConflicts,validatePlannerErrors } from "./planner";
 import { plannerSchema,type Planner } from "./planner-model";
 import type { MorningFeedback,MorningRecord } from "./morning-model";
+import { buildRoutineEvidence,fitRoutineToEvidence } from "./routine-evidence";
 
 export type MorningProposal={id:string;kind:MorningFeedback["kind"];title:string;reason:string;blockId?:string;before?:string;after?:string;end?:string;targetDate?:string;routine?:Routine};
 export function morningProposals(state:AppState,row:MorningRecord,now=new Date()):MorningProposal[]{
   const date=row.date;if(date!==localDate(now))return [];
-  const tired=row.energy<=2||row.unwell,physical=(row.previousPhysical??0)>=4||(row.highPhysicalMinutes??0)>=90||(row.petStamina!==null&&row.petStamina<=30),mental=(row.previousMental??0)>=4||(row.highMentalMinutes??0)>=90||(row.petStress??0)>=80;
+  const evidence=buildRoutineEvidence(state,date,now),unwell=row.unwell||evidence.unwell,tired=row.energy<=2||unwell||evidence.tired,physical=evidence.physicalHigh||(row.previousPhysical??0)>=4||(row.highPhysicalMinutes??0)>=90,mental=evidence.mentalHigh||(row.previousMental??0)>=4||(row.highMentalMinutes??0)>=90;
   const proposals:MorningProposal[]=[];
   for(const b of blocksForDate(state.planner,date)){
     if(!tired||b.adjustability!=="adjustable"&&b.adjustability!=="movable"||b.breakStart||toMinutes(b.end)<=toMinutes(b.start))continue;
@@ -15,9 +16,10 @@ export function morningProposals(state:AppState,row:MorningRecord,now=new Date()
     const protectedTodo=state.planner?.todos?.find(t=>t.id===b.todoId);
     if(protectedTodo?.important||protectedTodo?.dueDate&&protectedTodo.dueDate<=date)continue;
     const focus=["task","growth"].includes(b.category),exercise=b.category==="exercise";
-    if(!focus&&!exercise||exercise&&row.unwell)continue;
+    if(!focus&&!exercise||exercise&&unwell)continue;
     if(b.adjustability==="adjustable"&&durationOf(b)>=30){
-      const duration=Math.max(15,Math.floor(durationOf(b)/2/5)*5),end=toTime(toMinutes(b.start)+duration);
+      const candidate:Routine={id:b.id,title:b.title,category:exercise?"move":"mind",detail:"",reason:"",minutes:Math.min(120,durationOf(b)),when:"",fallback:"",activity:{domain:exercise?"exercise":b.category==="task"?"study":"career",id:b.id,goalMinutes:Math.min(120,durationOf(b))}};
+      const fit=fitRoutineToEvidence(candidate,evidence),half=Math.floor(durationOf(b)/2/5)*5,duration=Math.max(15,fit.personalized?Math.min(half,fit.routine.minutes):half),end=toTime(toMinutes(b.start)+duration);
       proposals.push({id:`short-${b.id}`,kind:exercise?"exercise":"focus",blockId:b.id,title:`${b.title} · 오늘은 ${duration}분`,reason:exercise?"오늘 컨디션에 맞춰 선택한 운동 분량을 줄여봐요.":"선택한 집중 활동의 첫 구간만 진행하고 여유 시간을 확보해봐요.",before:`${date} ${b.start}–${b.end}`,after:`${date} ${b.start}–${end}`,end,targetDate:date});
     }else if(b.adjustability==="movable"){
       const todo=state.planner?.todos?.find(t=>t.id===b.todoId),target=addDate(date,1);
@@ -31,7 +33,7 @@ export function morningProposals(state:AppState,row:MorningRecord,now=new Date()
     proposals.push(recovery("reading","좋아하는 책 한 문단 읽기","읽고 싶은 책 한 문단을 편안하게 읽으며 잠깐 쉬어봐요.",5,"mind"));
     proposals.push(recovery("video","좋아하는 영상 보며 10분 쉬기","마음 편한 영상 한 편을 고르고 정한 시간이 되면 잠깐 쉬어봐요.",10,"mind"));
   }
-  if(tired&&physical||row.unwell)proposals.push(recovery("rest","편안한 자세로 5분 쉬기","지금 편한 자세를 고르고 조용히 쉬는 시간을 가져봐요.",5,"mind"));
+  if(tired&&physical||unwell)proposals.push(recovery("rest","편안한 자세로 5분 쉬기","지금 편한 자세를 고르고 조용히 쉬는 시간을 가져봐요.",5,"mind"));
   else if(tired)proposals.push(recovery("walk","편안한 속도로 5분 산책","몸이 편안한 날, 가까운 곳을 천천히 걸으며 기분을 전환해봐요.",5,"move"));
   if(tired&&row.sleepHours!==null&&row.sleepHours<7)proposals.push(recovery("winddown","잠들기 전 5분 정리","오늘은 취침 준비 시간을 먼저 확보하고 편안하게 하루를 마무리해봐요.",5,"sleep"));
   if(!proposals.length)proposals.push(recovery("rest","집중 사이 5분 쉬기",row.energy>=4?"컨디션이 좋은 날에도 활동 사이 짧은 여유를 챙겨봐요.":"집중 활동 사이에 편안한 휴식을 넣어봐요.",5,"mind"));

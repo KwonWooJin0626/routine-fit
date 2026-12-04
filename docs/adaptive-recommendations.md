@@ -1,6 +1,8 @@
 # Adaptive routine recommendations
 
-Version: `adaptive-2026-11-01-v1`.
+Current version: `adaptive-2026-12-04-v2`. See [plan/execution evidence](routine-execution-evidence.md) for the shared actual-duration and workload rules.
+
+The following describes the legacy v1 scoring/fallback; old stored batches remain readable.
 
 The initial model uses `F * (0.45 C + 0.40 E + 0.15 I) * (1-D)^2`.
 These are experimental ranking weights, not calibrated execution probabilities
@@ -23,12 +25,9 @@ probability and the eligible pool's component scores on the server.
 - A visible card requires at least 50% intersection for one second, a foreground
   document, and no open dialog. Search-result opens are weak positive interest;
   voluntary catalog selection is stronger. Browsing is batched and retried.
-- E/I/D use priors 2/2, 1/1 and 1/9 and 30-day evidence half-life. A partial
-  execution has value .5. Existing explicit completion can seed positive evidence;
+- E/I/D use priors 2/2, 1/1 and 1/9 and 30-day evidence half-life. Legacy v1 used .5 for partial checks. Current learning uses verified actual/plan duration and holds unverified checks neutral. Existing explicit completion can seed positive evidence;
   missing historical impressions are not reconstructed as failures.
-- Unknown execution becomes only a .1-weight negative after a 36-hour grace
-  window, provided the recommendation was seen, not withdrawn, and not censored
-  by workload/condition. Time, pain, fatigue and schedule reasons are censored
+- Unrecorded execution stays unknown, including after the old 36-hour grace period. Time, pain, fatigue and schedule reasons are censored
   rather than classified as global dislike.
 - Removing a routine is weak negative evidence by default. The optional reason
   can strengthen it, remove the negative effect, or permanently exclude it.

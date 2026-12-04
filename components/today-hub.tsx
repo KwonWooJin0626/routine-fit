@@ -15,10 +15,10 @@ import { useVisibleMinute } from "./use-visible-minute";
 import { FeaturePanel } from "./feature-panel";
 
 export type CheckFilter="all"|"agenda"|"routines"|"care";
-type Props={app:AppState;date:string;day?:Day;filter:CheckFilter;onFilter:(f:CheckFilter)=>void;store:SupplementStore;pet:PetResult|null;busy:boolean;onPlan:()=>void;onManage:()=>void;onCheckin:()=>void;onCustom:()=>void;onPet:()=>void;onSavePlanner:(p:Planner)=>Promise<void>;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord:(b:PlannerBlock,date:string)=>void;onBasic:()=>void;onChecked:()=>void;onManual:()=>void;checkReaction?:string;children:ReactNode;health:ReactNode;records:ReactNode};
+type Props={app:AppState;date:string;day?:Day;filter:CheckFilter;onFilter:(f:CheckFilter)=>void;store:SupplementStore;pet:PetResult|null;busy:boolean;onPlan:()=>void;onManage:()=>void;onCheckin:()=>void;onCustom:()=>void;onPet:()=>void;onSavePlanner:(p:Planner)=>Promise<void>;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord:(b:PlannerBlock,date:string)=>void;onBasic:()=>void;onChecked:()=>void;onManual:()=>void;checkReaction?:string;children:ReactNode;health:ReactNode;records:ReactNode;recommendation?:ReactNode};
 
 /** Planning and checking share occurrence IDs, never duplicate an activity. */
-export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,onManage,onCheckin,onCustom,onPet,onSavePlanner,onRecord,onRecordTodo,onBasic,onChecked,onManual,checkReaction,children,health,records}:Props){
+export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,onManage,onCheckin,onCustom,onPet,onSavePlanner,onRecord,onRecordTodo,onBasic,onChecked,onManual,checkReaction,children,health,records,recommendation}:Props){
   const [expanded,setExpanded]=useState(false),[allEvents,setAllEvents]=useState(false),[allTodos,setAllTodos]=useState(false);
   const [editingTodo,setEditingTodo]=useState<PlannerTodo|null>(null);
   const [title,setTitle]=useState(""),[error,setError]=useState(""),[lastTodo,setLastTodo]=useState<string>();
@@ -36,6 +36,7 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
   const todos=todosForDate(planner,date).filter(t=>t.status!=="done");
   const overdueTodos=isToday?todos.filter(t=>t.dueDate&&t.dueDate<date):[];
   const regularTodos=isToday?todos.filter(t=>!t.dueDate||t.dueDate>=date):todos;
+  const automaticPending=day?.routines.filter(r=>day.statuses[r.id]!=="done"&&(!r.source||r.source==="auto")).length??0;
   const done=day?.routines.filter(r=>day.statuses[r.id]==="done").length??0,pending=(day?.routines.length??0)-done;
   const saveTodo=async()=>{if(!title.trim()||busy||!isToday)return;try{setError("");await onSavePlanner(upsertTodo(planner,{id:crypto.randomUUID(),title:title.trim(),status:"open",todayDate:date,location:"",notes:"",checklist:[]}));setTitle("");}catch(e){setError((e as Error).message);}};
   const toggle=async(id:string)=>{const todo=planner.todos?.find(t=>t.id===id);if(todo&&onRecordTodo){onRecordTodo(todo,date);return;}try{setError("");await onSavePlanner(toggleTodo(planner,id));setLastTodo(id);onChecked();}catch(e){setError((e as Error).message);}};
@@ -68,7 +69,8 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
     </div>
     {editingTodo&&<PlannerTodoEditor key={editingTodo.id} todo={editingTodo} planner={planner} date={date} busy={busy} onClose={()=>setEditingTodo(null)} onSaved={()=>setEditingTodo(null)} onSave={onSavePlanner} onPlan={onPlan}/>}
     <section className="today-check-panel panel" aria-label="선택한 날의 루틴" hidden={filter!=="all"&&filter!=="routines"}><header><h2>{isToday?"오늘의 작은 실천":"이 날짜의 루틴"}</h2>{isToday&&<div><button className="text-link" disabled={busy} onClick={onCheckin}><Sparkles size={14}/>분량 조절</button><button className="text-link" disabled={busy} onClick={onCustom}><Plus size={14}/>직접 추가</button></div>}</header>
-      <div className={`today-routine-rows ${expanded?"is-expanded":"is-preview"}`}>{children}{day&&pending===0&&<p className="muted">담아둔 루틴을 모두 체크했어요. 아래 완료 기록에서 확인할 수 있어요.</p>}{pending>3&&<button className="text-link today-show-more" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?"접기":`${pending-3}개 더 보기`}</button>}</div>
+      {recommendation}
+      <div className={`today-routine-rows ${expanded?"is-expanded":"is-preview"}`}>{children}{day&&pending===0&&<p className="muted">담아둔 루틴을 모두 체크했어요. 아래 완료 기록에서 확인할 수 있어요.</p>}{automaticPending>1&&<button className="text-link today-show-more" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?"접기":`다른 제안 ${automaticPending-1}개 보기`}</button>}</div>
       {!day&&isToday&&<button className="text-link" onClick={onBasic}>질문 없이 추천받기</button>}
     </section>
     <section className="panel home-care" hidden={filter!=="all"&&filter!=="care"} aria-label="건강관리 체크"><header><h2>건강관리</h2><button className="text-link" onClick={onManage}>제품·목표 설정</button></header>
