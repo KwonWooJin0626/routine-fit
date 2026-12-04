@@ -24,6 +24,7 @@ export function petEffortSummary(doc:PetDocument,date=localDate(),now=new Date()
 }
 
 export function petCompletionMessage(command:PetCommand,result:PetResult){
+  if(command.action==="bathe")return result.duplicate?"목욕 완료가 이미 저장됐어요.":"목욕 완료! 보송보송해졌어요.";
   if(result.duplicate)return "이미 반영한 기록이에요. 성장과 시간을 중복 반영하지 않았어요.";
   if(command.action==="cancel")return command.replacementStatus?"미진행으로 바꾸고 연결된 성장도 다시 계산했어요. 다음에 다시 시작해도 괜찮아요.":"완료를 취소하고 연결된 일정·루틴·성장을 다시 계산했어요.";
   if(command.action==="edit")return "실제 수행을 수정하고 이후 상태와 성장을 다시 계산했어요.";

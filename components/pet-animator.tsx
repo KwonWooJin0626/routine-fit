@@ -1,14 +1,16 @@
 "use client";
 import { useEffect,useRef,useState } from "react";
 import { PET_HAPPY_MOTION } from "@/lib/pet-happy-motion";
+import { paintPetDirt,petPoseBounds } from "@/lib/pet-dirt";
+import type { DirtLevel } from "@/lib/pet-hygiene";
 
 type Motion="idle"|"bark"|"happy"|"tired";
 const config={idle:{ms:230,frames:[0,1,2,3,4,3,2,1]},bark:{ms:180,frames:[1,2,3,2,1]},happy:PET_HAPPY_MOTION,tired:{ms:440,frames:[0,1,2,3,2,1]}};
 export const PET_ART_PATH="/pet/samoyed-puppy/aligned-v3";
 const path=PET_ART_PATH;
-export function PetAnimator({baseState="idle",reactionId,reducedMotion=false,name="사모예드",celebrateOnMount=false}:{baseState?:"idle"|"tired";reactionId?:string;reducedMotion?:boolean;name?:string;celebrateOnMount?:boolean}){
-  const canvas=useRef<HTMLCanvasElement>(null),live=useRef({baseState,reactionId,reducedMotion}),lastReaction=useRef(celebrateOnMount?undefined:reactionId),happyUntil=useRef(0);
-  const [ready,setReady]=useState(false);live.current={baseState,reactionId,reducedMotion};
+export function PetAnimator({baseState="idle",reactionId,reducedMotion=false,name="사모예드",celebrateOnMount=false,dirtLevel=0}:{baseState?:"idle"|"tired";reactionId?:string;reducedMotion?:boolean;name?:string;celebrateOnMount?:boolean;dirtLevel?:DirtLevel}){
+  const canvas=useRef<HTMLCanvasElement>(null),live=useRef({baseState,reactionId,reducedMotion,dirtLevel}),lastReaction=useRef(celebrateOnMount?undefined:reactionId),happyUntil=useRef(0);
+  const [ready,setReady]=useState(false);live.current={baseState,reactionId,reducedMotion,dirtLevel};
   useEffect(()=>{if(reactionId&&lastReaction.current!==reactionId)happyUntil.current=performance.now()+2520;lastReaction.current=reactionId;},[reactionId]);
   useEffect(()=>{
     const node=canvas.current;if(!node)return;const ctx=node.getContext("2d");if(!ctx)return;
@@ -25,9 +27,9 @@ export function PetAnimator({baseState="idle",reactionId,reducedMotion=false,nam
         if(now<barkUntil)next="bark";
       }
       if(next!==motion){motion=next;motionStart=now;}
-      const c=config[motion],frame=reduced?0:c.frames[Math.floor((now-motionStart)/c.ms)%c.frames.length],key=`${motion}:${frame}`;
+      const c=config[motion],frame=reduced?0:c.frames[Math.floor((now-motionStart)/c.ms)%c.frames.length],key=`${motion}:${frame}:${live.current.dirtLevel}`;
       if(key===lastFrame)return;const img=images[motion];if(!img?.complete||!img.naturalWidth)return;lastFrame=key;
-      ctx.clearRect(0,0,560,560);ctx.drawImage(img,frame*560,0,560,560,0,0,560,560);
+      ctx.clearRect(0,0,560,560);ctx.drawImage(img,frame*560,0,560,560,0,0,560,560);paintPetDirt(ctx,live.current.dirtLevel,petPoseBounds(motion,frame));node.dataset.dirtLevel=String(live.current.dirtLevel);
     };
     Promise.all((Object.keys(config) as Motion[]).map(state=>new Promise<void>((resolve,reject)=>{const img=new Image();images[state]=img;img.onload=()=>resolve();img.onerror=reject;img.src=`${path}/${state==="bark"?"idle":state}.webp`;}))).then(()=>{if(active){setReady(true);raf=requestAnimationFrame(paint);}}).catch(()=>{setReady(false);});
     return()=>{active=false;cancelAnimationFrame(raf);observer.disconnect();};

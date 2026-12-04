@@ -2,12 +2,14 @@
 import { useEffect,useRef,useState } from "react";
 import { brushMotion } from "@/lib/pet-brush-motion";
 import { PET_ART_PATH,PetAnimator } from "./pet-animator";
+import { paintPetDirt,petPoseBounds } from "@/lib/pet-dirt";
+import type { DirtLevel } from "@/lib/pet-hygiene";
 
 export const PET_BRUSH_SOURCE="/pet/samoyed-puppy/reactions/brush-nuzzle-v1.png";
-export function PetBrushAnimation({name,baseState="idle",reducedMotion,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
- const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError);
+export function PetBrushAnimation({name,baseState="idle",reducedMotion,dirtLevel=0,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;dirtLevel?:DirtLevel;onDone:()=>void;onError?:()=>void}){
+ const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError),dirt=useRef(dirtLevel);
  const [ready,setReady]=useState(false);
- done.current=onDone;failure.current=onError;
+ done.current=onDone;failure.current=onError;dirt.current=dirtLevel;
  useEffect(()=>{
   const node=canvas.current,ctx=node?.getContext("2d");if(!node||!ctx)return;
   let disposed=false,raf=0,start:number|null=null,painted=false;
@@ -46,6 +48,7 @@ export function PetBrushAnimation({name,baseState="idle",reducedMotion,onDone,on
      ctx.save();ctx.globalAlpha=motion.opacity;
      ctx.drawImage(atlas,motion.frame%4*cell+b.left,Math.floor(motion.frame/4)*cell+b.top,b.right-b.left,b.bottom-b.top,280-width/2,floor-height,width,height);ctx.restore();
     }
+    paintPetDirt(ctx,dirt.current,motion.opacity<.5?petPoseBounds(baseState):{left:280-width/2,top:floor-height,right:280+width/2,bottom:floor});
     if(motion.brushOpacity>0){
      // The brush is a separate prop, so the original fur and poses stay intact.
      ctx.save();ctx.globalAlpha=motion.brushOpacity;ctx.translate(355+motion.stroke*24,floor-height*.73-8+motion.stroke*3);ctx.rotate(-.22+motion.stroke*.08);
@@ -65,5 +68,5 @@ export function PetBrushAnimation({name,baseState="idle",reducedMotion,onDone,on
   }).catch(fail);
   return()=>{disposed=true;cancelAnimationFrame(raf);};
  },[baseState,reducedMotion]);
- return <div className="pet-stage pet-brush-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 빗질을 받으며 앞발을 쭉 뻗고 엎드려 행복하게 부비부비해요`}/></div>;
+ return <div className="pet-stage pet-brush-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion dirtLevel={dirtLevel}/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 빗질을 받으며 앞발을 쭉 뻗고 엎드려 행복하게 부비부비해요`}/></div>;
 }

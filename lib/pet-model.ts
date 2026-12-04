@@ -27,12 +27,13 @@ export type PetExecution=Omit<ExecutionInput,"source"|"linkTo">&{growthKind?:"ta
 export type PetStats={stamina:number;maxStamina:number;stress:number;fullness:number;fitnessXP:number;fitnessTotalXP:number;learningXP:number;learningTotalXP:number;learningLevel:number};
 export const initialPetStats=():PetStats=>({stamina:80,maxStamina:100,stress:30,fullness:60,fitnessXP:0,fitnessTotalXP:0,learningXP:0,learningTotalXP:0,learningLevel:1});
 export type PetSeed={at:string;lastEvidenceAt:string;stats:PetStats};
-export type PetDocument={version:1;ruleVersion:"2026-10-pet-v1"|"2026-11-pet-v2";lifecycleId:string;adoptedAt:string;name:string;visible:boolean;reducedMotion:boolean;records:PetExecution[];seed:PetSeed;archivedCount:number;receipts:{key:string;hash:string}[]};
+export type PetDocument={version:1;ruleVersion:"2026-10-pet-v1"|"2026-11-pet-v2";lifecycleId:string;adoptedAt:string;lastBathedAt?:string;name:string;visible:boolean;reducedMotion:boolean;records:PetExecution[];seed:PetSeed;archivedCount:number;receipts:{key:string;hash:string}[]};
 export type PetEffect={id:string;title:string;type:EffectType;end:string;stamina:number;stress:number;fitnessXP:number;learningXP:number;requestedFitnessXP:number;fullness?:number};
-export type PetView={profile:{name:string;visible:boolean;reducedMotion:boolean;adoptedAt:string;archivedCount:number};stats:PetStats;baseState:"idle"|"tired";reasons:string[];evaluatedAt:string;changes:PetEffect[];todayFitnessXP:number;pausedByGap:boolean;burden?:import("./life-burden").BurdenView};
+export type PetView={profile:{name:string;visible:boolean;reducedMotion:boolean;adoptedAt:string;archivedCount:number};stats:PetStats;baseState:"idle"|"tired";reasons:string[];evaluatedAt:string;changes:PetEffect[];todayFitnessXP:number;pausedByGap:boolean;burden?:import("./life-burden").BurdenView;hygiene?:import("./pet-hygiene").PetHygiene};
 export type PetResult={document:PetDocument|null;view:PetView|null;revision:number;appRevision:number;reactionId?:string;duplicate?:boolean};
 export const petCommandSchema=z.discriminatedUnion("action",[
   z.object({action:z.literal("adopt"),name:z.string().trim().min(1).max(20)}).strict(),
+  z.object({action:z.literal("bathe")}).strict(),
   z.object({action:z.literal("record"),record:executionInputSchema}).strict(),
   z.object({action:z.literal("edit"),id:z.string().min(1).max(100),record:executionInputSchema}).strict(),
   z.object({action:z.literal("cancel"),id:z.string().min(1).max(100),replacementStatus:z.literal("skipped").optional()}).strict(),

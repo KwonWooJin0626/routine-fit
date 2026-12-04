@@ -2,6 +2,8 @@
 import { useEffect,useRef,useState } from "react";
 import { bathMotion } from "@/lib/pet-bath-motion";
 import { PET_ART_PATH,PetAnimator } from "./pet-animator";
+import { paintPetDirt,petPoseBounds } from "@/lib/pet-dirt";
+import type { DirtLevel } from "@/lib/pet-hygiene";
 
 export const PET_BATH_SOURCE="/pet/samoyed-puppy/reactions/bath-wet-dog-shake-v2.png";
 function paintWater(ctx:CanvasRenderingContext2D,drops:ReturnType<typeof bathMotion>["droplets"],behind:boolean){
@@ -12,10 +14,10 @@ function paintWater(ctx:CanvasRenderingContext2D,drops:ReturnType<typeof bathMot
   ctx.fillStyle="#f3fcff";ctx.beginPath();ctx.ellipse(-drop.radius*.25,-drop.radius*.25,drop.radius*.55,drop.radius*.4,0,0,Math.PI*2);ctx.fill();ctx.restore();
  }
 }
-export function PetBathAnimation({name,baseState="idle",reducedMotion,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
- const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError);
+export function PetBathAnimation({name,baseState="idle",reducedMotion,dirtLevel=0,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;dirtLevel?:DirtLevel;onDone:()=>void;onError?:()=>void}){
+ const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError),dirt=useRef(dirtLevel);
  const [ready,setReady]=useState(false);
- done.current=onDone;failure.current=onError;
+ done.current=onDone;failure.current=onError;dirt.current=dirtLevel;
  useEffect(()=>{
   const node=canvas.current,ctx=node?.getContext("2d");if(!node||!ctx)return;
   let disposed=false,raf=0,start:number|null=null,painted=false;
@@ -45,7 +47,8 @@ export function PetBathAnimation({name,baseState="idle",reducedMotion,onDone,onE
    const floor=bottom+8*scale;
    const paint=(now:number)=>{
     if(disposed)return;if(start===null)start=now;
-    const motion=bathMotion(now-start,reducedMotion||media.matches);
+    const elapsed=now-start,reduced=reducedMotion||media.matches;
+    const motion=bathMotion(elapsed,reduced);
     if(motion.done){done.current();return;}
     ctx.clearRect(0,0,560,560);
     const b=bounds[motion.frame],width=(b.right-b.left)*scale,height=(b.bottom-b.top)*scale;
@@ -55,6 +58,7 @@ export function PetBathAnimation({name,baseState="idle",reducedMotion,onDone,onE
      ctx.save();ctx.globalAlpha=motion.opacity;
      ctx.drawImage(atlas,motion.frame%4*cellWidth+b.left,Math.floor(motion.frame/4)*cellHeight+b.top,b.right-b.left,b.bottom-b.top,280-width/2,floor-height,width,height);ctx.restore();
     }
+    paintPetDirt(ctx,dirt.current,motion.opacity<.5?petPoseBounds(baseState):{left:280-width/2,top:floor-height,right:280+width/2,bottom:floor},reduced?1:Math.max(0,1-elapsed/1800));
     paintWater(ctx,motion.droplets,false);
     node.dataset.frame=String(motion.frame+1);node.dataset.phase=motion.phase;
     node.dataset.droplets=String(motion.droplets.length);node.dataset.scale=scale.toFixed(4);
@@ -66,5 +70,5 @@ export function PetBathAnimation({name,baseState="idle",reducedMotion,onDone,onE
   }).catch(fail);
   return()=>{disposed=true;cancelAnimationFrame(raf);};
  },[baseState,reducedMotion]);
- return <div className="pet-stage pet-bath-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 앞발을 벌려 몸을 낮추고 눈을 꼭 감은 채 푸르르르, 물방울을 사방으로 털어내요`}/></div>;
+ return <div className="pet-stage pet-bath-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion dirtLevel={dirtLevel}/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 앞발을 벌려 몸을 낮추고 눈을 꼭 감은 채 푸르르르, 물방울을 사방으로 털어내요`}/></div>;
 }

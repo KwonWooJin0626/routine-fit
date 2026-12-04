@@ -5,6 +5,7 @@ import type { SleepRecord } from "./sleep";
 import { calculatePet,compactPet,newPetDocument } from "./pet-engine";
 import { PetError,sourceKey,type PetDocument,type PetExecution,type PetRequest,type PetSource } from "./pet-model";
 import { executionMinutes,executionsOverlap,validExecutionBreaks } from "./pet-execution";
+import { petHygiene } from "./pet-hygiene";
 
 export function relatedSources(app:AppState,source:PetSource):PetSource[]{
   if(source.kind==="todo"){
@@ -85,6 +86,10 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
     doc=newPetDocument(cmd.name,input.key,now);
   }else{
     if(!doc)throw new PetError("먼저 강아지와 함께 시작해주세요.",409);
+    if(cmd.action==="bathe"){
+      if(!petHygiene(doc,now).canBathe)throw new PetError("목욕을 이미 마쳤어요. 24시간 뒤에 다시 목욕할 수 있어요.",409);
+      doc.lastBathedAt=at;
+    }
     if(cmd.action==="settings"){doc.name=cmd.name;doc.visible=cmd.visible;doc.reducedMotion=cmd.reducedMotion;}
     if(cmd.action==="reset")doc=newPetDocument(doc.name,input.key,now);
     if(cmd.action==="record"||cmd.action==="edit"){

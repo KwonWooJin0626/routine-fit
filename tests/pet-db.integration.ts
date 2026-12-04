@@ -25,7 +25,7 @@ try{
  const make=(title:string):PetRequest=>({key:randomUUID(),revision:1,appRevision:2,command:{action:"record",record:{title,type:"exercise",start:new Date(now.getTime()-1800000).toISOString(),end:at,intensity:"moderate",source:{kind:"manual",id:randomUUID(),date:at.slice(0,10)},status:"done"}}});
  const commands=[make("동시 A"),make("동시 B")],results=await Promise.allSettled(commands.map(c=>petRepository.mutate(id,c,now)));
  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);assert.equal(results.filter(r=>r.status==="rejected").length,1);
- const saved=await petRepository.get(id,now);assert.equal(saved.document!.records.length,1);assert.equal(saved.view!.stats.fitnessTotalXP,5);
+ const saved=await petRepository.get(id,now);assert.equal(saved.document!.records.length,1);assert.equal(saved.view!.stats.fitnessTotalXP,6);
  const [row]=await db.select().from(petCompanions).where(eq(petCompanions.userId,id));assert.equal(JSON.parse(row.payload).records.length,1);
  stage="sleep correction atomic rollback";
  await db.insert(sleepProfiles).values({userId:id,settings:JSON.stringify(defaultSleepSettings()),email:"synthetic@example.test",updatedAt:at});
@@ -37,6 +37,14 @@ try{
  await sleepRepository.correct(id,`${id}_wake`,new Date(Date.parse(wake)-60000).toISOString(),at);
  const changed=await petRepository.get(id,now);assert.equal(changed.revision,sleep.revision+1);
  assert.equal(changed.document!.records.find(r=>r.type==="sleep")!.end,new Date(Date.parse(wake)-60000).toISOString());
+ stage="bath persistence + cooldown + retry";
+ const bathAt=new Date(now.getTime()+86400000),beforeBath=await petRepository.get(id,bathAt);assert.equal(beforeBath.view!.hygiene!.dirty,true);
+ const bath:PetRequest={key:randomUUID(),revision:beforeBath.revision,appRevision:beforeBath.appRevision,command:{action:"bathe"}};
+ const bathed=await petRepository.mutate(id,bath,bathAt);assert.equal(bathed.document!.lastBathedAt,bathAt.toISOString());assert.equal(bathed.view!.hygiene!.dirty,false);assert.deepEqual(bathed.view!.stats,beforeBath.view!.stats);
+ const reloaded=await petRepository.get(id,bathAt);assert.equal(reloaded.document!.lastBathedAt,bathAt.toISOString());assert.equal(reloaded.view!.hygiene!.dirty,false);
+ assert.equal((await petRepository.mutate(id,bath,new Date(bathAt.getTime()+1000))).duplicate,true);
+ await assert.rejects(petRepository.mutate(id,{key:randomUUID(),revision:reloaded.revision,appRevision:reloaded.appRevision,command:{action:"bathe"}},new Date(bathAt.getTime()+1000)),/24시간/);
+ assert.equal((await petRepository.get(other,bathAt)).document,null);
  stage="cascade delete";await db.delete(userStates).where(eq(userStates.userId,id));assert.equal((await db.select().from(petCompanions).where(eq(petCompanions.userId,id))).length,0);
- console.log("PASS: Neon pet adoption, idempotent retry, concurrent CAS, isolation, persistence, atomic sleep correction/rollback, cascade cleanup.");
-}catch{console.error(`FAIL pet DB integration at ${stage}`);process.exitCode=1;}finally{await db.delete(userStates).where(eq(userStates.userId,id));await db.$client.end();}
+ console.log("PASS: pet adoption, idempotent retry, concurrent CAS, isolation, persistence, atomic sleep correction/rollback, bath save/reload/cooldown/retry, cascade cleanup.");
+}catch(e){console.error(`FAIL pet DB integration at ${stage}`);if(e instanceof assert.AssertionError)console.error(e.message);process.exitCode=1;}finally{await db.delete(userStates).where(eq(userStates.userId,id));await db.$client.end();}

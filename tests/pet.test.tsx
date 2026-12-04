@@ -16,6 +16,9 @@ import { morningProposals,applyMorningProposal,withMorningFeedback } from "../li
 import { plannerSchema,plannerBlockSchema } from "../lib/planner-model";
 import { occursOn } from "../lib/planner";
 import { morningRecordSchema } from "../lib/morning-model";
+import { petHygiene,BATH_INTERVAL_MS } from "../lib/pet-hygiene";
+import { petRequestSchema } from "../lib/pet-model";
+import { applyJournalCommand } from "../lib/activity-journal";
 
 const at=new Date("2026-10-30T00:00:00.000Z"),later=(minutes:number)=>new Date(at.getTime()+minutes*60000);
 const app=():AppState=>({version:1,consentAt:at.toISOString(),consentVersion:"2026-10-growth-v1",answers:{...defaultAnswers,name:"검증용"},schedule:defaultSchedule,days:[],inbody:[]});
@@ -24,6 +27,39 @@ function record(type:EffectType,from:number,to:number,extra:Partial<PetExecution
 const request=(command:PetCommand):PetRequest=>({key:randomUUID(),command,revision:0,appRevision:1});
 function command(d:PetDocument,r:PetExecution,now=later(1000)){return applyPetCommand(d,app(),request({action:"record",record:{title:r.title,type:r.type,start:r.start,end:r.end,intensity:r.intensity,fullness:r.fullness,source:r.sources[0],status:r.status}}),now).document;}
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<.0001,`${a} != ${b}`);
+
+test("목욕하지 않은 강아지는 입양 후 정확히 24시간부터 얼룩이 생기고 이틀 뒤에도 과도하게 더러워지지 않는다",()=>{
+ const d=doc();assert.equal(petHygiene(d,new Date(at.getTime()+BATH_INTERVAL_MS-1)).dirtLevel,0);
+ assert.equal(petHygiene(d,new Date(at.getTime()+BATH_INTERVAL_MS)).dirtLevel,1);
+ assert.equal(petHygiene(d,new Date(at.getTime()+BATH_INTERVAL_MS*2)).dirtLevel,2);
+ assert.equal(petHygiene(d,new Date(at.getTime()+BATH_INTERVAL_MS*365)).dirtLevel,2);
+ assert.equal(petHygiene(d,at).canBathe,true);
+});
+test("목욕은 서버 시각을 저장하고 청결만 바꾸며 실제 활동·성장·체력·포만감을 보존한다",()=>{
+ const d=doc(),state=app(),now=later(1500),before=calculatePet(d,now);
+ const result=applyJournalCommand(d,state,request({action:"bathe"}),now),after=calculatePet(result.document!,now);
+ assert.equal(result.document!.lastBathedAt,now.toISOString());assert.equal(after.hygiene!.dirty,false);
+ assert.deepEqual(after.stats,before.stats);assert.deepEqual(result.document!.records,d.records);
+ assert.deepEqual(result.app.days,state.days);assert.equal(result.app.activityJournal!.records.length,0);
+ assert.equal(result.reactionId,undefined);assert.equal(d.lastBathedAt,undefined);
+});
+test("목욕 완료 후 24시간 전에는 다시 사용할 수 없고 정확히 24시간 뒤 다시 목욕할 수 있다",()=>{
+ const now=later(1500),washed=applyPetCommand(doc(),app(),request({action:"bathe"}),now).document;
+ assert.throws(()=>applyPetCommand(washed,app(),request({action:"bathe"}),new Date(now.getTime()+BATH_INTERVAL_MS-1)),/24시간/);
+ const next=new Date(now.getTime()+BATH_INTERVAL_MS);assert.equal(petHygiene(washed,next).dirty,true);
+ assert.equal(applyPetCommand(washed,app(),request({action:"bathe"}),next).document.lastBathedAt,next.toISOString());
+});
+test("목욕 시각은 오래된 기록 요약·활동 기록 변경·JSON 재조회 후에도 유지된다",()=>{
+ const now=later(1500),washed=applyPetCommand(doc(),app(),request({action:"bathe"}),now).document;
+ const restored=JSON.parse(JSON.stringify(washed)) as PetDocument;
+ assert.equal(compactPet(restored,new Date(now.getTime()+100*BATH_INTERVAL_MS)).lastBathedAt,now.toISOString());
+ const r=record("study",0,30);assert.equal(command(restored,r,now).lastBathedAt,now.toISOString());
+});
+test("클라이언트가 목욕 완료 시간을 지정할 수 없고 미래·잘못된 저장 시각도 영구 청결로 처리하지 않는다",()=>{
+ assert.equal(petRequestSchema.safeParse({...request({action:"bathe"}),command:{action:"bathe",lastBathedAt:later(10000).toISOString()}}).success,false);
+ const d=doc();d.lastBathedAt=later(10000).toISOString();assert.equal(petHygiene(d,later(1500)).dirty,true);
+ d.lastBathedAt="invalid";assert.equal(petHygiene(d,later(1500)).dirty,true);
+});
 
 test("기상 기록은 명시한 컨디션만 저장하고 전날 체감과 수면 미입력을 구분한다",()=>{
   const state=app(),pet=doc();

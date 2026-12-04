@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { CIRCLE_DURATION,circleMotion } from "@/lib/pet-circle-motion";
 import { PET_ART_PATH,PetAnimator } from "./pet-animator";
+import { paintPetDirt,petPoseBounds } from "@/lib/pet-dirt";
+import type { DirtLevel } from "@/lib/pet-hygiene";
 
 export const PET_SPIN_SOURCE="/pet/samoyed-puppy/reactions/snack-circle-run-v3.png";
-export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;onDone:()=>void;onError?:()=>void}){
- const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError);
+export function PetSpinAnimation({name,baseState="idle",reducedMotion,dirtLevel=0,onDone,onError}:{name:string;baseState?:"idle"|"tired";reducedMotion:boolean;dirtLevel?:DirtLevel;onDone:()=>void;onError?:()=>void}){
+ const canvas=useRef<HTMLCanvasElement>(null),done=useRef(onDone),failure=useRef(onError),dirt=useRef(dirtLevel);
  const [ready,setReady]=useState(false);
- done.current=onDone;failure.current=onError;
+ done.current=onDone;failure.current=onError;dirt.current=dirtLevel;
  useEffect(()=>{
   const node=canvas.current,ctx=node?.getContext("2d");if(!node||!ctx)return;
   let disposed=false,raf=0,start:number|null=null,painted=false;
@@ -66,6 +68,8 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
     ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,motion.x-width/2,positionY-height-motion.bounce,width,height);ctx.restore();
     if(blend>0){ctx.save();ctx.globalAlpha=Math.min(1,blend);ctx.drawImage(elapsed>3150?sizeReference:poster,0,0,560,560);ctx.restore();}
     }
+    const dirtBounds=motion.jumpFrame!==null?petPoseBounds(motion.phase==="finish"?baseState:"happy",motion.jumpFrame):blend>.5?petPoseBounds(elapsed>3150?"idle":baseState):{left:motion.x-width/2,top:positionY-height-motion.bounce,right:motion.x+width/2,bottom:positionY-motion.bounce};
+    paintPetDirt(ctx,dirt.current,dirtBounds);
     node.dataset.bodyHeight=(b.bodyHeight*scale).toFixed(1);node.dataset.referenceHeight=String(referenceHeight);
     node.dataset.targetHeight=targetHeight.toFixed(1);node.dataset.referencePose="idle";
     node.dataset.frame=String(motion.frame+1);node.dataset.phase=motion.phase;
@@ -79,5 +83,5 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,onDone,onE
   img.src=PET_SPIN_SOURCE;
   return()=>{disposed=true;cancelAnimationFrame(raf);img.onload=null;img.onerror=null;};
  },[reducedMotion,baseState]);
- return <div className="pet-stage pet-spin-stage pet-circle-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 작은 원형 경로를 따라 시계방향으로 한 바퀴 뛴 뒤 행복하게 점프하고 쉬어요`}/></div>;
+ return <div className="pet-stage pet-spin-stage pet-circle-stage"><div hidden={ready}><PetAnimator baseState={baseState} name={name} reducedMotion dirtLevel={dirtLevel}/></div><canvas ref={canvas} width={560} height={560} className={ready?"ready":""} role="img" aria-label={`${name} · 작은 원형 경로를 따라 시계방향으로 한 바퀴 뛴 뒤 행복하게 점프하고 쉬어요`}/></div>;
 }
