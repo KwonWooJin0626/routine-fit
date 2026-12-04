@@ -9,6 +9,7 @@ import { petTime } from "@/lib/pet-guidance";
 import { PetAnimator } from "./pet-animator";
 import { petHygiene } from "@/lib/pet-hygiene";
 import { PetCareArt,PetCarePanel,usePetCareActions } from "./pet-care-content";
+import { PET_SLEEP_STAMINA_PER_HOUR,PET_SLEEP_RECOVERY_MINUTES_PER_DAY } from "@/lib/pet-model";
 import { Dialog,Input,Toggle } from "./forms";
 import type { ExecutionDraft } from "./execution-confirm-dialog";
 
@@ -40,7 +41,8 @@ function PetActivityRules(){
       <li>포만감은 깨어 있을 때 분당 {PET_FULLNESS_DECAY_PER_MINUTE}점, 실제 수면 기록 구간에는 {PET_SLEEP_FULLNESS_DECAY_PER_MINUTE}점 줄어요. 식사를 기록하면 포만감이 30·60·80점 중 선택한 값으로 설정돼요. 생활 부담에는 직접 입력한 식사 시간만 반영해요.</li>
       <li>과제는 반짝 지혜 6, 독서는 4, 산책은 튼튼 파워 2, 유산소는 5 XP를 30분당 적용해요. 육체적 부담 3 이상인 업무는 튼튼 파워도 3 XP 쌓여요. 같은 활동은 1시간 이후 성장 속도가 절반이며 반짝 지혜는 하루 최대 60 XP예요.</li>
       <li>튼튼 파워 XP는 한국 시간 기준 하루 최대 30이에요. 50 XP마다 최대 체력이 5점씩 늘어 150점까지 성장해요. 첫 반짝 지혜 레벨업은 100 XP, 이후에는 레벨마다 필요 XP가 20씩 늘어요.</li>
-      <li>미기록 시간을 휴식으로 보지 않아요. 체력의 게임상 자동 회복만 시간당 +0.5, 하루 최대 6시간 적용해요. 생활 부담은 아래 최근 24시간 기준으로 별도 계산해요. 자동 변화는 마지막 활동 이후 최대 24시간, 수면 회복은 하루 최대 9시간이에요.</li>
+      <li>실제 수면을 확인하면 체력이 시간당 +{PET_SLEEP_STAMINA_PER_HOUR} 회복돼요. 7시간은 최대 +{PET_SLEEP_STAMINA_PER_HOUR*7}, 8시간은 최대 +{PET_SLEEP_STAMINA_PER_HOUR*8}이며 현재 최대 체력을 넘지 않아요. 수면 회복은 한국 시간 하루 {PET_SLEEP_RECOVERY_MINUTES_PER_DAY/60}시간까지 적용해요.</li>
+      <li>미기록 시간을 휴식으로 보지 않아요. 체력의 게임상 자동 회복만 시간당 +0.5, 하루 최대 6시간 적용해요. 생활 부담은 아래 최근 24시간 기준으로 별도 계산해요. 자동 변화는 마지막 활동 이후 최대 24시간이에요.</li>
       <li>포만감이 30 이하이거나 최근 24시간 생활 부담이 80 이상이면 강아지가 쉬어요. 쌓은 성장은 유지돼요.</li>
     </ul>
   </details>;
