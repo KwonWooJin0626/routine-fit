@@ -142,9 +142,9 @@ export function PlannerMonthView({planner,selected,today,busy,onSelect,onDay,onA
           const date=selected>=week[start]&&selected<=week[end]?selected:week[start];
           return <button type="button" key={schedule?`${start}:${schedule.block.id}:${schedule.date}`:`${item.kind}:${todo?.id}`}
             className={`month-chip ${item.kind} ${todo?.status==="done"?"is-done":""}`}
-            title={title} onClick={()=>schedule?onEditBlock(schedule.block,schedule.date):todo&&onEditTodo(todo,date)}
+            title={title} aria-label={title} onClick={()=>schedule?onEditBlock(schedule.block,schedule.date):todo&&onEditTodo(todo,date)}
             style={{...colors(schedule?.block.category??todo?.category??"task",schedule?.block.shade),gridColumn:`${start+1} / ${end+2}`,gridRow:row+2}}>
-            {title}
+            {schedule?<><span className="month-chip-title">{schedule.block.title}</span><span className="month-chip-time"> {toTime(schedule.from)}</span></>:title}
           </button>;
         })}
         {overflow.map((count,index)=>count>0&&<button key={week[index]} type="button" className="month-overflow"
