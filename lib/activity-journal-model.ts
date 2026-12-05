@@ -3,7 +3,7 @@ import { executionInputSchema,petSourceSchema,executionPlanSchema } from "./pet-
 
 /** Human facts are independent of a companion's lifecycle. Never infer times from checks. */
 export const activityJournalSchema=z.object({
-  records:z.array(executionInputSchema.omit({source:true,linkTo:true}).extend({
+  records:z.array(executionInputSchema.omit({source:true,linkTo:true,newTodo:true}).extend({
     growthKind:z.enum(["task","reading","walk","cardio"]).optional(),
     plans:z.array(executionPlanSchema).max(100).optional(),
     id:z.string().min(1).max(100),sources:z.array(petSourceSchema).max(100),cancelled:z.boolean(),

@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {parseEnv} from "node:util";
+import {eq} from "drizzle-orm";
+import {getDb} from "../db";
+import {userStates} from "../db/schema";
+import {petRepository} from "../lib/pet-repository";
+import {createPetHandlers} from "../lib/pet-api";
+import {defaultAnswers,defaultSchedule,localDate,type AppState} from "../lib/model";
+import {emptyPlanner} from "../lib/planner-model";
+import {todoExecutionTotals} from "../lib/planner-actual";
+import {toggleTodo} from "../lib/planner-todos";
+import {petRequestSchema,type PetRequest} from "../lib/pet-model";
+
+const prod=parseEnv(await readFile(".env.production.local","utf8"));
+assert.ok(process.env.DATABASE_URL&&process.env.DATABASE_URL!==prod.DATABASE_URL,"Separate development DB required");
+const db=getDb(),id="qa_todo_sessions_"+randomUUID(),other=id+"_other",date=localDate(),now=new Date(date+"T20:00:00+09:00"),at=(v:string)=>new Date(date+"T"+v+":00+09:00").toISOString();
+const app:AppState={version:1,consentAt:now.toISOString(),consentVersion:"2026-10-growth-v1",answers:{...defaultAnswers,name:"To-do 검증"},schedule:defaultSchedule,inbody:[],days:[],planner:emptyPlanner()};
+let stage="setup";
+try{
+ await db.insert(userStates).values([id,other].map(userId=>({userId,payload:JSON.stringify(app),revision:1,updatedAt:now.toISOString()})));
+ const task=randomUUID(),source={kind:"todo" as const,id:task,date,sessionId:randomUUID()};
+ const first=petRequestSchema.parse({key:randomUUID(),revision:0,appRevision:1,command:{action:"record",record:{title:"과제",type:"study",start:at("10:00"),end:at("10:30"),source,intensity:"moderate",status:"done",todoComplete:false,newTodo:{title:"과제",category:"task"}}}});
+ const api=createPetHandlers(async()=>id,petRepository,()=>now);
+ const post=(body:PetRequest)=>new Request("https://routine-fit.test/api/pet",{method:"POST",headers:{origin:"https://routine-fit.test"},body:JSON.stringify(body)});
+ stage="authenticated API → atomic new To-do and actual time without pet";
+ const response=await api.POST(post(first));assert.equal(response.status,200);let result=await response.json();
+ assert.equal(result.document,null);assert.equal(result.app.planner.todos.length,1);assert.equal(result.app.planner.templates.length,0);
+ assert.equal((await api.POST(post(first))).status,200);const retry=await petRepository.mutate(id,first,now);assert.equal(retry.duplicate,true);assert.equal(retry.app.activityJournal!.records.length,1);
+ stage="second same-day session and reload";
+ if(first.command.action!=="record")throw Error();
+ const second:PetRequest={...first,key:randomUUID(),appRevision:result.appRevision,command:{action:"record",record:{...first.command.record,newTodo:undefined,start:at("11:00"),end:at("11:30"),source:{...source,sessionId:randomUUID()},todoComplete:true}}};
+ result=await petRepository.mutate(id,second,now);
+ const load=async()=>{const [row]=await db.select().from(userStates).where(eq(userStates.userId,id));return {...row,app:JSON.parse(row.payload) as AppState};};
+ let stored=await load();assert.deepEqual(todoExecutionTotals(stored.app.activityJournal!.records).get(task),{minutes:60,count:2});assert.equal(stored.app.planner!.todos![0].status,"done");
+ stage="goal completion independent of edit; no duplicate record";
+ stored.app.planner=toggleTodo(stored.app.planner!,task,now);
+ await db.update(userStates).set({payload:JSON.stringify(stored.app),revision:stored.revision+1}).where(eq(userStates.userId,id));
+ const edit:PetRequest={key:randomUUID(),revision:0,appRevision:stored.revision+1,command:{action:"edit",id:first.key,record:{...first.command.record,newTodo:undefined,todoComplete:undefined,end:at("10:20")}}};
+ result=await petRepository.mutate(id,edit,now);assert.equal(result.app.activityJournal!.records.length,2);assert.equal(result.app.planner!.todos![0].status,"open");
+ stage="owner isolation, strict payload and stale revision";
+ await assert.rejects(petRepository.mutate(other,{key:randomUUID(),revision:0,appRevision:1,command:{action:"cancel",id:first.key}},now),/기록/);
+ assert.equal((await createPetHandlers(async()=>null,petRepository).POST(post(edit))).status,401);
+ assert.equal((await api.POST(new Request("https://routine-fit.test/api/pet",{method:"POST",headers:{origin:"https://evil.test"},body:JSON.stringify(edit)}))).status,403);
+ assert.equal((await api.POST(post({...edit,userId:other} as PetRequest))).status,400);
+ await assert.rejects(petRepository.mutate(id,{...edit,key:randomUUID()},now),/다른 창/);
+ stage="cancel and concurrent CAS";
+ const attempts=await Promise.allSettled([first.key,second.key].map(key=>petRepository.mutate(id,{key:randomUUID(),revision:0,appRevision:result.appRevision,command:{action:"cancel",id:key}},now)));
+ assert.equal(attempts.filter(v=>v.status==="fulfilled").length,1);assert.equal(attempts.filter(v=>v.status==="rejected").length,1);
+ stored=await load();assert.equal(stored.app.activityJournal!.records.filter(r=>!r.cancelled).length,1);assert.equal(stored.app.planner!.todos![0].status,"open");
+ const [untouched]=await db.select().from(userStates).where(eq(userStates.userId,other));assert.equal(untouched.payload,JSON.stringify(app));
+ console.log("PASS: real dev DB + authenticated API; atomic new To-do/actual record, repeated sessions, idempotent retry, reload, goal independence, edit/cancel, owner isolation, strict/CSRF/unauthenticated rejection, concurrent CAS.");
+}catch(e){console.error("FAIL To-do DB at "+stage);if(e instanceof Error)console.error(e.message);process.exitCode=1;}
+finally{for(const userId of [id,other])await db.delete(userStates).where(eq(userStates.userId,userId));await db.$client.end();}

@@ -17,7 +17,7 @@ let app=fixture(),failNext=false,saves=0;
 const source=`import React,{useState} from 'react';import{createRoot}from'react-dom/client';import{ScheduleWorkspace}from'./components/schedule-workspace';
 function Fixture(){const[state,setState]=useState(window.fixture);return <div className="rf-v2"><div className="content" data-space="planner"><ScheduleWorkspace state={state} initialDate="2026-12-03" busy={false} onGenerate={()=>{}} onSettings={()=>{}} onSave={async(planner)=>{const r=await fetch('/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(planner)});const body=await r.json();if(!r.ok)throw Error(body.error);setState(body);window.fixture=body;}}/></div></div>}createRoot(document.getElementById('root')).render(<Fixture/>);`;
 await build({stdin:{contents:source,resolveDir:process.cwd(),loader:"tsx"},bundle:true,platform:"browser",jsx:"automatic",outfile:"outputs/planner-time/ui.js",define:{"process.env.NODE_ENV":'"production"'}});
-const css=(await Promise.all(["globals","spaces","planner","ux-refresh","planner-time-edit","planner-month","planner-compact","first-steps","planner-soft"].map(n=>readFile(`app/${n}.css`,"utf8")))).join("\n").replace(/@import[^;]+;/g,"");
+const css=(await Promise.all(["globals","spaces","planner","ux-refresh","planner-time-edit","planner-month","planner-compact","first-steps","planner-soft","todo-sessions"].map(n=>readFile(`app/${n}.css`,"utf8")))).join("\n").replace(/@import[^;]+;/g,"");
 const server=createServer(async(req,res)=>{try{
   if(req.url==="/state"&&req.method==="PUT"){
     let body="";for await(const c of req)body+=c;
@@ -43,7 +43,7 @@ try{
  for(const viewport of [{width:1360,height:900},{width:390,height:844}]){
   const {page,context}=await open({viewport});
   await page.getByRole('button',{name:'월간',exact:true}).click();
-  await page.getByRole('button',{name:'꺼내쓰는 블록 · 할 일',exact:true}).click();
+  await page.getByRole('button',{name:'꺼내쓰는 블록 · To-do',exact:true}).click();
   await page.getByRole('button',{name:'보관함 닫기',exact:true}).waitFor();
   assert.ok(await page.getByLabel('카테고리별 블록 보관함',{exact:true}).isVisible());
   if(viewport.width>=1000){const cal=await page.locator('.month-planner').boundingBox();const side=await page.locator('.sp-side-panel').boundingBox();assert.ok(cal.x+cal.width<=side.x,'calendar does not overlap library');assert.ok(side.width>=300&&side.width<=350);}
@@ -65,7 +65,7 @@ try{
   assert.equal(await dialog.getByLabel('블록 제목',{exact:true}).inputValue(),'수정한 과제');
   await save.click();await dialog.waitFor({state:'detached'});
   assert.equal(state().title,'수정한 과제');
-  await page.getByRole('button',{name:'꺼내쓰는 블록 · 할 일',exact:true}).click();
+  await page.getByRole('button',{name:'꺼내쓰는 블록 · To-do',exact:true}).click();
   await page.screenshot({path:`outputs/planner-time/panel-${viewport.width}.png`,fullPage:true});
   if(viewport.width>=1000){
    await page.getByRole('button',{name:'전체 시간 · 계획 편집',exact:true}).click();

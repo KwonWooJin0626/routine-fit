@@ -17,7 +17,7 @@ export function captureExecutionPlans(app:AppState,sources:PetSource[],now:Date,
    plan={source,effect:blockEffect(b),minutes:executionMinutes(times),start:times.start,end:times.end,capturedAt:now.toISOString(),mental:["user","template"].includes(b.mentalSource??"")?b.mental:undefined,physical:["user","template"].includes(b.physicalSource??"")?b.physical:undefined};
   }else if(source.kind==="routine"){
    const r=app.days.find(d=>d.date===source.date)?.routines.find(r=>r.id===source.id);if(r)plan={source,effect:routineEffect(r,app.answers),minutes:r.minutes,capturedAt:now.toISOString()};
-  }else{const t=app.planner?.todos?.find(t=>t.id===source.id);if(t?.estimate)plan={source,minutes:t.estimate,capturedAt:now.toISOString(),mental:t.mental,physical:t.physical};}
+  }else{const t=app.planner?.todos?.find(t=>t.id===source.id);if(t?.estimate)plan={source:{kind:source.kind,id:source.id,date:source.date},minutes:t.estimate,capturedAt:now.toISOString(),mental:t.mental,physical:t.physical};}
   if(plan)plans.push({...plan,canonicalId:routine?canonicalRoutineId(routine):undefined,family:routine?routineFamily(routine):undefined});
  }
  return plans.slice(0,100);

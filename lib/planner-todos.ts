@@ -9,8 +9,8 @@ export function upsertTodo(p:Planner,value:PlannerTodo):Planner{
 }
 // Checking a task records completion only; planned minutes never become execution/XP.
 export function toggleTodo(p:Planner,id:string,now=new Date()):Planner{
-  const todo=p.todos?.find(t=>t.id===id);if(!todo)throw new Error("할 일을 찾을 수 없어요.");
-  return upsertTodo(p,{...todo,status:todo.status==="done"?"open":"done",completedAt:todo.status==="done"?undefined:now.toISOString()});
+  const todo=p.todos?.find(t=>t.id===id);if(!todo)throw new Error("To-do를 찾을 수 없어요.");
+  return upsertTodo(p,{...todo,status:todo.status==="done"?"open":"done",completedAt:todo.status==="done"?undefined:now.toISOString(),completionMode:"explicit"});
 }
 export function removeTodo(p:Planner,id:string,removeSchedules=false):Planner{
   return plannerSchema.parse({...p,todos:(p.todos??[]).filter(t=>t.id!==id),blocks:p.blocks.flatMap(b=>{

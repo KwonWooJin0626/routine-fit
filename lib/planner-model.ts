@@ -18,7 +18,7 @@ export const plannerBlockSchema=z.object({id:z.string().min(1).max(50),todoId:z.
 export const plannerTemplateSchema=z.object({id:z.string().min(1).max(50),...blockFields});
 export const occurrenceRecordSchema=z.object({blockId:z.string().min(1).max(50),date:plannerDateSchema,status:z.enum(["done","partial","skipped"]),title:z.string().max(60),start:time,end:time,recordedAt:z.string().datetime()});
 export const plannerTodoSchema=z.object({
-  id:z.string().min(1).max(50),title:z.string().trim().min(1,"할 일 제목을 입력해주세요.").max(60),
+  id:z.string().min(1).max(50),title:z.string().trim().min(1,"To-do 제목을 입력해주세요.").max(60),
   status:z.enum(["open","done"]).default("open"),category:z.enum(["study","work","task","meal","growth","exercise","social","rest","commute"]).optional(),
   dueDate:plannerDateSchema.optional(),todayDate:plannerDateSchema.optional(),estimate:z.number().int().min(5).max(720).optional(),
   period:z.object({start:plannerDateSchema,end:plannerDateSchema}).refine(v=>v.start<=v.end,"마지막 날은 시작일과 같거나 이후여야 해요.").optional(),
@@ -27,8 +27,9 @@ export const plannerTodoSchema=z.object({
   location:z.string().trim().max(100).default(""),notes:z.string().max(1000).default(""),
   checklist:z.array(z.object({id:z.string().min(1).max(50),text:z.string().trim().min(1).max(100),done:z.boolean()})).max(30).default([]),
   completedAt:z.string().datetime().optional(),
-}).superRefine((v,c)=>{if(new Set(v.checklist.map(x=>x.id)).size!==v.checklist.length)c.addIssue({code:"custom",message:"세부 할 일 ID가 중복됐어요."});});
-export const plannerSchema=z.object({categoryColors:plannerCategoryColorsSchema.optional(),setupComplete:z.boolean(),blocks:z.array(plannerBlockSchema).max(180),templates:z.array(plannerTemplateSchema).max(100),records:z.array(occurrenceRecordSchema).max(1000).optional(),todos:z.array(plannerTodoSchema).max(200).optional()}).superRefine((v,c)=>{for(const rows of [v.blocks,v.templates])if(new Set(rows.map(r=>r.id)).size!==rows.length)c.addIssue({code:"custom",message:"중복된 블록이 있어요."});if(new Set((v.records??[]).map(r=>`${r.blockId}:${r.date}`)).size!==(v.records??[]).length)c.addIssue({code:"custom",message:"같은 일정의 수행 기록이 중복됐어요."});if(new Set((v.todos??[]).map(t=>t.id)).size!==(v.todos??[]).length)c.addIssue({code:"custom",message:"중복된 할 일이 있어요."});if(v.blocks.some(b=>b.todoId&&!v.todos?.some(t=>t.id===b.todoId)))c.addIssue({code:"custom",message:"일정에 연결한 할 일을 찾을 수 없어요."});});
+  completionMode:z.literal("explicit").optional(),
+}).superRefine((v,c)=>{if(new Set(v.checklist.map(x=>x.id)).size!==v.checklist.length)c.addIssue({code:"custom",message:"체크리스트 항목 ID가 중복됐어요."});});
+export const plannerSchema=z.object({categoryColors:plannerCategoryColorsSchema.optional(),setupComplete:z.boolean(),blocks:z.array(plannerBlockSchema).max(180),templates:z.array(plannerTemplateSchema).max(100),records:z.array(occurrenceRecordSchema).max(1000).optional(),todos:z.array(plannerTodoSchema).max(200).optional()}).superRefine((v,c)=>{for(const rows of [v.blocks,v.templates])if(new Set(rows.map(r=>r.id)).size!==rows.length)c.addIssue({code:"custom",message:"중복된 블록이 있어요."});if(new Set((v.records??[]).map(r=>`${r.blockId}:${r.date}`)).size!==(v.records??[]).length)c.addIssue({code:"custom",message:"같은 일정의 수행 기록이 중복됐어요."});if(new Set((v.todos??[]).map(t=>t.id)).size!==(v.todos??[]).length)c.addIssue({code:"custom",message:"중복된 To-do가 있어요."});if(v.blocks.some(b=>b.todoId&&!v.todos?.some(t=>t.id===b.todoId)))c.addIssue({code:"custom",message:"일정에 연결한 To-do를 찾을 수 없어요."});});
 export type PlannerTodo=z.infer<typeof plannerTodoSchema>;
 export type Planner=z.infer<typeof plannerSchema>;
 export type PlannerBlock=z.infer<typeof plannerBlockSchema>;

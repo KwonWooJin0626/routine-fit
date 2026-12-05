@@ -5,6 +5,8 @@ import { CalendarDays, Check, ChevronLeft, ChevronRight, Plus } from "lucide-rea
 import { Dialog } from "./forms";
 import { toTime } from "@/lib/model";
 import { occurrencesInWindow } from "@/lib/planner";
+import type { PetExecution } from "@/lib/pet-model";
+import { actualSegmentsForDate } from "@/lib/planner-actual";
 import { plannerSwatch } from "@/lib/planner-colors";
 import { monthItems, monthWeeks, moveMonth, monthlyTodosForDate, dateUnassignedTodos, monthWeekItems } from "@/lib/planner-month";
 import { attachMonthTouchRange } from "@/lib/month-touch-range";
@@ -27,7 +29,7 @@ function monthDateAt(grid:HTMLDivElement,x:number,y:number){
   }
 
 type Props={
-  planner:Planner;selected:string;today:string;busy:boolean;
+  executionRecords?:PetExecution[];onEditActual?:(record:PetExecution)=>void;planner:Planner;selected:string;today:string;busy:boolean;
   onSelect:(date:string)=>void;onDay:()=>void;
   onAdd:(date:string|null,end?:string)=>void;
   onEditTodo:(todo:PlannerTodo,date:string)=>void;
@@ -35,7 +37,8 @@ type Props={
   onEditBlock:(block:PlannerBlock,date:string)=>void;
 };
 
-export function PlannerMonthView({planner,selected,today,busy,onSelect,onDay,onAdd,onEditTodo,onToggleTodo,onEditBlock}:Props){
+export function PlannerMonthView({executionRecords=[],onEditActual,planner,selected,today,busy,onSelect,onDay,onAdd,onEditTodo,onToggleTodo,onEditBlock}:Props){
+  const actual=[...new Map(actualSegmentsForDate(executionRecords,selected,planner).map(s=>[s.record.id,s.record])).values()];
   const [detail,setDetail]=useState<"day"|"unassigned"|null>(null);
   const [condensed,setCondensed]=useState(true),[excludeFixed,setExcludeFixed]=useState(false);
   const month=selected.slice(0,7);
@@ -121,9 +124,9 @@ export function PlannerMonthView({planner,selected,today,busy,onSelect,onDay,onA
         <button type="button" role="switch" aria-checked={condensed} onClick={()=>setCondensed(v=>!v)}><span className="month-switch-track" aria-hidden="true"><i/></span>일정 생략</button>
         <button type="button" role="switch" aria-checked={excludeFixed} onClick={()=>setExcludeFixed(v=>!v)}><span className="month-switch-track" aria-hidden="true"><i/></span>고정 스케줄 제외</button>
       </div>
-      <button type="button" className="button primary" aria-label="할 일 추가" title="할 일 추가" disabled={busy} onClick={()=>onAdd(selected)}><Plus size={16}/><span className="month-add-label">할 일 추가</span></button>
+      <button type="button" className="button primary" aria-label="To-do 추가" title="To-do 추가" disabled={busy} onClick={()=>onAdd(selected)}><Plus size={16}/><span className="month-add-label">To-do 추가</span></button>
     </header>
-    <p className="month-range-hint" role="status">{preview?formatDay(preview.start)+(preview.start===preview.end?"":' ~ '+formatDay(preview.end))+" 선택 중 · 손을 떼면 할 일을 추가해요":"휴대폰은 날짜를 꾹 누른 뒤 드래그해 기간을 선택해요. PC는 날짜 사이를 드래그하세요."}</p>
+    <p className="month-range-hint" role="status">{preview?formatDay(preview.start)+(preview.start===preview.end?"":' ~ '+formatDay(preview.end))+" 선택 중 · 손을 떼면 To-do를 추가해요":"휴대폰은 날짜를 꾹 누른 뒤 드래그해 기간을 선택해요. PC는 날짜 사이를 드래그하세요."}</p>
     <div className="month-weekdays" aria-hidden="true">{weekdays.map(day=><span key={day}>{day}</span>)}</div>
     <div ref={gridRef} className="month-grid" data-range-selecting={!!preview} onClickCapture={event=>{if(ignoreClick.current&&event.detail>0){ignoreClick.current=false;event.preventDefault();event.stopPropagation();}}} onPointerDown={startRange} onPointerMove={moveRange} onPointerUp={stopRange} onPointerCancel={event=>{if(event.pointerType!=="touch"){drag.current=null;setPreview(null);}}} onLostPointerCapture={()=>{if(drag.current){drag.current=null;setPreview(null);}}}>
       {weekData.map(({week,visible,overflow,rowCount})=><div className="month-week" key={week[0]} style={{gridTemplateRows:condensed?`22px repeat(${rowCount},20px) 16px`:`24px repeat(${rowCount},24px)`}}>
@@ -153,13 +156,14 @@ export function PlannerMonthView({planner,selected,today,busy,onSelect,onDay,onA
       </div>)}
     </div>
     <div className="month-quick-actions"><button type="button" className="text-link" onClick={()=>setDetail("day")}>선택한 날짜 일정</button><button type="button" className="text-link" onClick={()=>setDetail("unassigned")}>날짜 미정 · {unassigned.length}개</button></div>
-    {detail&&<Dialog title={detail==="day"?formatDay(selected)+" 일정":"날짜 미정 할 일"} onClose={()=>setDetail(null)}><section hidden={detail!=="day"} className="month-day-panel" ref={dayPanel} tabIndex={-1} aria-label={`${formatDay(selected)} 할 일과 일정`}>
+    {detail&&<Dialog title={detail==="day"?formatDay(selected)+" 일정":"날짜 미정 To-do"} onClose={()=>setDetail(null)}><section hidden={detail!=="day"} className="month-day-panel" ref={dayPanel} tabIndex={-1} aria-label={`${formatDay(selected)} To-do와 일정`}>
       <header><h3>{formatDay(selected)}</h3><button type="button" className="text-link" onClick={()=>{setDetail(null);onDay();}}>하루 시간표 <ChevronRight size={14}/></button></header>
-      {todos.length>0&&<><h4>할 일</h4><ul className="month-item-list">{todos.map(todo=>todoRow(todo,selected))}</ul></>}
+      {todos.length>0&&<><h4>To-do</h4><ul className="month-item-list">{todos.map(todo=>todoRow(todo,selected))}</ul></>}
       {schedules.length>0&&<><h4>시간이 정해진 일정</h4><ul className="month-item-list">{schedules.map(row=><li key={`${row.block.id}:${row.date}`} style={colors(row.block.category,row.block.shade)}>
         <button type="button" className="month-item-title" onClick={()=>{setDetail(null);onEditBlock(row.block,row.date);}}><CalendarDays size={15}/><span>{row.block.title}</span><small>{toTime(row.from)}–{row.until===1440?"24:00":toTime(row.until)}</small></button>
       </li>)}</ul></>}
-      {!todos.length&&!schedules.length&&<p className="muted">등록된 할 일과 일정이 없어요.</p>}
+      {actual.length>0&&<><h4>✓ 실제 수행 기록 · {actual.length}회</h4><ul className="month-item-list">{actual.map(r=><li key={r.id}><button type="button" className="month-item-title" disabled={!onEditActual} onClick={()=>{setDetail(null);onEditActual?.(r);}}><span>{r.title}</span><small>{new Intl.DateTimeFormat("ko-KR",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Seoul"}).format(new Date(r.start))}–{new Intl.DateTimeFormat("ko-KR",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Seoul"}).format(new Date(r.end))}</small></button></li>)}</ul></>}
+      {!actual.length&&!todos.length&&!schedules.length&&<p className="muted">등록된 To-do와 일정이 없어요.</p>}
     </section>
     <section hidden={detail!=="unassigned"} className="month-unassigned">
       <header><h3>날짜 미정 <small>{unassigned.length}개</small></h3><button type="button" className="text-link" disabled={busy} onClick={()=>{setDetail(null);onAdd(null);}}><Plus size={14}/>날짜 없이 추가</button></header>

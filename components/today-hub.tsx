@@ -1,4 +1,5 @@
 "use client";
+import { todoExecutionTotals } from "@/lib/planner-actual";
 import { PlannerTodoEditor } from "./planner-todos";
 import { useState,type ReactNode } from "react";
 import { ArrowRight,CalendarDays,Check,Plus,Sparkles } from "lucide-react";
@@ -32,6 +33,7 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
     return rank(a)-rank(b)||a.from-b.from;
   });
   const agenda=allEvents?orderedEvents:orderedEvents.slice(0,2);
+  const todoTotals=todoExecutionTotals(app.activityJournal?.records??pet?.document?.records??[],planner);
   const completedTodos=(planner.todos??[]).filter(t=>t.status==="done"&&t.completedAt&&localDate(new Date(t.completedAt))===date);
   const todos=todosForDate(planner,date).filter(t=>t.status!=="done");
   const overdueTodos=isToday?todos.filter(t=>t.dueDate&&t.dueDate<date):[];
@@ -39,14 +41,14 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
   const automaticPending=day?.routines.filter(r=>day.statuses[r.id]!=="done"&&(!r.source||r.source==="auto")).length??0;
   const done=day?.routines.filter(r=>day.statuses[r.id]==="done").length??0,pending=(day?.routines.length??0)-done;
   const saveTodo=async()=>{if(!title.trim()||busy||!isToday)return;try{setError("");await onSavePlanner(upsertTodo(planner,{id:crypto.randomUUID(),title:title.trim(),status:"open",todayDate:date,location:"",notes:"",checklist:[]}));setTitle("");}catch(e){setError((e as Error).message);}};
-  const toggle=async(id:string)=>{const todo=planner.todos?.find(t=>t.id===id);if(todo&&onRecordTodo){onRecordTodo(todo,date);return;}try{setError("");await onSavePlanner(toggleTodo(planner,id));setLastTodo(id);onChecked();}catch(e){setError((e as Error).message);}};
+  const toggle=async(id:string)=>{try{setError("");await onSavePlanner(toggleTodo(planner,id));setLastTodo(id);onChecked();}catch(e){setError((e as Error).message);}};
   return <div className="today-hub">
     <button type="button" className="home-companion panel" onClick={onPet}>
       {pet?.document?.visible!==false&&<PetAnimator baseState={pet?.view?.baseState??"idle"} reducedMotion={pet?.document?.reducedMotion??false} reactionId={checkReaction??pet?.reactionId} name={pet?.document?.name??"새 친구"}/>}
       <span><small>작은 실천으로 함께 성장</small><strong>{checkReaction?"한 가지 해냈어요. 함께 기뻐해요!":`${pet?.document?.name??"나의 사모예드"} · 오늘도 한 걸음`}</strong><small>선택한 날 · 일정 {events.filter(o=>recorded(o.block,o.date)).length}/{events.length} · 루틴 {done}/{day?.routines.length??0} 완료</small></span><ArrowRight size={18}/>
     </button>
     <div className="check-filters" role="group" aria-label="실천 체크 종류">
-      {([["all","전체"],["agenda","일정·할 일"],["routines","루틴"],["care","건강관리"]] as const).map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>onFilter(id)}>{label}</button>)}
+      {([["all","전체"],["agenda","일정·To-do"],["routines","루틴"],["care","건강관리"]] as const).map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>onFilter(id)}>{label}</button>)}
     </div>
     {future&&<p className="check-date-notice" role="status">계획 미리보기 · 미래 날짜는 완료나 복용을 기록하지 않아요. <button className="text-link" onClick={onPlan}>이 날짜 계획하기</button></p>}
     {!future&&!isToday&&<p className="check-date-notice" role="status">지난 기록 입력 중 · {date}의 일정과 루틴에 기록해요. 수면은 기존 체크인의 실제 시각을 수정할 수 있어요.</p>}
@@ -56,14 +58,14 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
         {orderedEvents.length>2&&<button className="text-link" aria-expanded={allEvents} onClick={()=>setAllEvents(v=>!v)}>{allEvents?"일정 접기":`일정 ${orderedEvents.length-2}개 더 보기`}</button>}
         {!agenda.length&&<div className="home-empty"><p>{events.length?"이 날짜의 일정을 모두 체크했어요.":"아직 등록된 일정이 없어요."}</p><button className="button secondary" onClick={onPlan}><Plus size={15}/>계획 만들기</button></div>}
       </section>
-      <section className="panel home-todos" aria-label="할 일"><header><h2>할 일</h2><small>제목만 적어도 괜찮아요</small></header>
-        {(allTodos?regularTodos:regularTodos.slice(0,3)).map(t=><div key={t.id} className="home-todo"><input aria-label={`${t.title} 할 일 완료`} type="checkbox" disabled={busy||!isToday} checked={false} onChange={()=>void toggle(t.id)}/><button type="button" className="home-todo-title" disabled={busy} aria-label={`${t.title} 수정`} onClick={()=>setEditingTodo(t)}>{t.important&&"★ "}{t.title}</button></div>)}
-        {!todos.length&&<p className="muted">작은 할 일 하나로 시작해요.</p>}
-        {regularTodos.length>3&&<button className="text-link" onClick={()=>setAllTodos(v=>!v)}>{allTodos?"접기":`할 일 ${regularTodos.length-3}개 더 보기`}</button>}
+      <section className="panel home-todos" aria-label="To-do"><header><h2>To-do</h2><small>제목만 적어도 괜찮아요</small></header>
+        {(allTodos?regularTodos:regularTodos.slice(0,3)).map(t=><div key={t.id} className="home-todo"><input aria-label={`${t.title} To-do 완료`} type="checkbox" disabled={busy||!isToday} checked={false} onChange={()=>void toggle(t.id)}/><button type="button" className="home-todo-title" disabled={busy} aria-label={`${t.title} 수정`} onClick={()=>setEditingTodo(t)}>{t.important&&"★ "}{t.title}{todoTotals.get(t.id)&&<small className="todo-actual-total">실제 {Math.round(todoTotals.get(t.id)!.minutes)}분 · {todoTotals.get(t.id)!.count}회</small>}</button>{onRecordTodo&&<button type="button" className="text-link" disabled={busy} aria-label={`${t.title} 실천 기록`} onClick={()=>onRecordTodo(t,date)}>기록</button>}</div>)}
+        {!todos.length&&<p className="muted">작은 To-do 하나로 시작해요.</p>}
+        {regularTodos.length>3&&<button className="text-link" onClick={()=>setAllTodos(v=>!v)}>{allTodos?"접기":`To-do ${regularTodos.length-3}개 더 보기`}</button>}
         {overdueTodos.length>0&&<details><summary className="home-todo-group-label">기한 지남 · {overdueTodos.length}개</summary>
-          {overdueTodos.map(t=><div key={t.id} className="home-todo"><input aria-label={`${t.title} 할 일 완료`} type="checkbox" disabled={busy} checked={false} onChange={()=>void toggle(t.id)}/><button type="button" className="home-todo-title" disabled={busy} aria-label={`${t.title} 수정`} onClick={()=>setEditingTodo(t)}>{t.important&&"★ "}{t.title}</button></div>)}
+          {overdueTodos.map(t=><div key={t.id} className="home-todo"><input aria-label={`${t.title} To-do 완료`} type="checkbox" disabled={busy} checked={false} onChange={()=>void toggle(t.id)}/><button type="button" className="home-todo-title" disabled={busy} aria-label={`${t.title} 수정`} onClick={()=>setEditingTodo(t)}>{t.important&&"★ "}{t.title}{todoTotals.get(t.id)&&<small className="todo-actual-total">실제 {Math.round(todoTotals.get(t.id)!.minutes)}분 · {todoTotals.get(t.id)!.count}회</small>}</button>{onRecordTodo&&<button type="button" className="text-link" disabled={busy} aria-label={`${t.title} 실천 기록`} onClick={()=>onRecordTodo(t,date)}>기록</button>}</div>)}
         </details>}
-        {isToday?<form className="home-todo-add" onSubmit={e=>{e.preventDefault();void saveTodo();}}><input aria-label="할 일 제목" maxLength={60} placeholder="할 일 제목만 입력" value={title} onChange={e=>setTitle(e.target.value)}/><button className="icon-button" disabled={busy||!title.trim()} aria-label="할 일 추가"><Plus size={18}/></button></form>:<p className="muted">할 일 체크는 오늘 실제로 완료한 시각으로 남겨요. 다른 날짜의 배치는 계획에서 관리해요.</p>}
+        {isToday?<form className="home-todo-add" onSubmit={e=>{e.preventDefault();void saveTodo();}}><input aria-label="To-do 제목" maxLength={60} placeholder="To-do 제목만 입력" value={title} onChange={e=>setTitle(e.target.value)}/><button className="icon-button" disabled={busy||!title.trim()} aria-label="To-do 추가"><Plus size={18}/></button></form>:<p className="muted">To-do 체크는 오늘 실제로 완료한 시각으로 남겨요. 다른 날짜의 배치는 계획에서 관리해요.</p>}
         {lastTodo&&planner.todos?.some(t=>t.id===lastTodo&&t.status==="done")&&<button className="text-link" disabled={busy} onClick={()=>void toggle(lastTodo)}>방금 한 일 체크 되돌리기</button>}{error&&<p className="form-error" role="alert">{error}</p>}
       </section>
     </div>
@@ -78,7 +80,7 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
       <div className="check-sleep">{health}</div>
     </section>
     {!future&&<button className="button secondary check-manual" onClick={onManual}><Plus size={16}/>계획에 없던 활동 기록</button>}
-    {!future&&<FeaturePanel title="완료한 활동과 기록" caption={`일정 ${events.filter(o=>recorded(o.block,o.date)).length} · 루틴 ${done} · 할 일 ${completedTodos.length}`} emoji="✅">
+    {!future&&<FeaturePanel title="완료한 활동과 기록" caption={`일정 ${events.filter(o=>recorded(o.block,o.date)).length} · 루틴 ${done} · To-do ${completedTodos.length}`} emoji="✅">
       {completedTodos.map(t=><div className="home-todo" key={t.id}><Check size={16}/><span>{t.title}</span>{isToday&&<button className="text-link" disabled={busy} onClick={()=>void toggle(t.id)}>되돌리기</button>}</div>)}
       {records}
     </FeaturePanel>}

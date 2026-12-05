@@ -29,7 +29,7 @@ export function PetGameRules(){
       <tr><th scope="row">성장 속도</th><td><strong>같은 활동은 1시간 이후 XP 획득 속도 ½</strong></td></tr>
       <tr><th scope="row">하루 성장 한도</th><td><strong>반짝 지혜 60 XP · 튼튼 파워 30 XP</strong></td></tr>
       <tr><th scope="row">최대 체력 성장</th><td><strong>튼튼 파워 50 XP마다 최대 체력 +5 · 상한 150</strong><span>최대 체력이 늘어도 현재 체력을 즉시 채우지는 않아요.</span></td></tr>
-      <tr><th scope="row">실제 수행 확인</th><td><strong>실제로 한 활동과 시간을 확인한 뒤 반영</strong><span>계획이나 완료 체크만으로 성장하지 않아요. 같은 활동을 일정·할 일·루틴에 연결해도 한 번만 반영해요.</span></td></tr>
+      <tr><th scope="row">실제 수행 확인</th><td><strong>실제로 한 활동과 시간을 확인한 뒤 반영</strong><span>계획이나 완료 체크만으로 성장하지 않아요. 같은 활동을 일정·To-do·루틴에 연결해도 한 번만 반영해요.</span></td></tr>
       <tr><th scope="row">기록 보관</th><td><strong>강아지 상세 기록 최근 90일 · 이전 기록은 성장 요약</strong><span>전체 데이터 내보내기·초기화에도 포함돼요.</span></td></tr>
     </tbody></table>
   </div>;

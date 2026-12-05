@@ -1,15 +1,18 @@
 import type { Planner } from "./planner-model";
 import { addDate,mondayOf,occurrencesInWindow } from "./planner";
+import type { PetExecution } from "./pet-model";
+import { actualSegmentsForDate } from "./planner-actual";
 
 export type CalendarRow={kind:"slot"|"gap";from:number;until:number;top:number;height:number};
 export const SLOT_HEIGHT=24,GAP_HEIGHT=20;
 // The same weekly union is used for every column, including the day view.
 // Any part of a block keeps its half-hour row; overnight tails count as well.
-export function calendarRows(p:Planner|undefined,date:string,compact:boolean):CalendarRow[]{
+export function calendarRows(p:Planner|undefined,date:string,compact:boolean,actual:PetExecution[]=[]):CalendarRow[]{
   const week=mondayOf(date),occupied=Array<boolean>(48).fill(!compact);
   if(compact)for(let d=0;d<7;d++)for(const o of occurrencesInWindow(p,addDate(week,d))){
     for(let i=0;i<48;i++)if(o.from<(i+1)*30&&o.until>i*30)occupied[i]=true;
   }
+  if(compact)for(let d=0;d<7;d++)for(const o of actualSegmentsForDate(actual,addDate(week,d),p))for(let i=0;i<48;i++)if(o.from<(i+1)*30&&o.until>i*30)occupied[i]=true;
   const rows:CalendarRow[]=[];let top=0;
   for(let i=0;i<48;){
     if(occupied[i]){rows.push({kind:"slot",from:i*30,until:(i+1)*30,top,height:SLOT_HEIGHT});top+=SLOT_HEIGHT;i++;}

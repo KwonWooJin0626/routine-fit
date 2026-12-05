@@ -160,7 +160,7 @@ test("할 일 제목은 수정 버튼으로 열고 고정 하단 저장을 제�
  const t=todo(),p=upsertTodo(emptyPlanner(),t);
  const html=renderToStaticMarkup(<PlannerTodos planner={p} date={date} busy={false} onSave={async()=>{}}/>);assert.match(html,/발표자료 만들기 수정/);
  const editor=renderToStaticMarkup(<PlannerTodoEditor todo={t} planner={p} date={date} busy={false} onSave={async()=>{}} onSaved={()=>{}} onClose={()=>{}}/>);
- assert.match(editor,/dialog-fixed-footer/);assert.match(editor,/form="todo-save-form"/);assert.match(editor,/할 일 저장/);
+ assert.match(editor,/dialog-fixed-footer/);assert.match(editor,/form="todo-save-form"/);assert.match(editor,/To-do 저장/);
  const changed=upsertTodo(p,{...t,title:"발표자료 복습"});assert.equal(changed.todos?.[0].status,t.status);assert.equal(changed.todos?.[0].title,"발표자료 복습");
 });
 
@@ -207,9 +207,9 @@ test("겹친 일정도 체크만 완료와 실제 수행 반영을 구분하여 
 
 test("할 일 삭제는 별도 확인 창과 고정 하단 최종 삭제 버튼을 제공한다",()=>{
   const only=renderToStaticMarkup(<TodoDeleteDialog title="삭제 검증" linkedCount={0} busy={false} onClose={()=>{}} onDelete={async()=>{}}/>);
-  assert.match(only,/할 일을 삭제할까요/);assert.match(only,/dialog-fixed-footer/);assert.match(only,/할 일 삭제/);assert.doesNotMatch(only,/type="checkbox"/);
+  assert.match(only,/To-do를 삭제할까요/);assert.match(only,/dialog-fixed-footer/);assert.match(only,/To-do 삭제/);assert.doesNotMatch(only,/type="checkbox"/);
   const linked=renderToStaticMarkup(<TodoDeleteDialog title="삭제 검증" linkedCount={2} busy={false} onClose={()=>{}} onDelete={async()=>{}}/>);
-  assert.match(linked,/예정 일정 2개/);assert.match(linked,/할 일만 삭제/);assert.doesNotMatch(linked,/checked=""/);
+  assert.match(linked,/예정 일정 2개/);assert.match(linked,/To-do만 삭제/);assert.doesNotMatch(linked,/checked=""/);
 });
 test("할 일만 삭제하면 연결만 해제하고 함께 삭제해도 수행 기록과 다른 일정은 보존한다",()=>{
   const t=todo(),linked=block({todoId:t.id}),other=block({id:"unrelated"});

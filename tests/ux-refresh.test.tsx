@@ -132,7 +132,7 @@ test("완료 체크와 실제 수행 반영 상태는 색상 없이도 텍스트
 });
 test("첫 사용 안내는 일정·실천·강아지와 건너뛰기·다시 보기 경로를 제공한다",()=>{
   const html=renderToStaticMarkup(<FirstStepsGuide onPlan={()=>{}} onChecks={()=>{}} onPet={()=>{}} onSkip={()=>{}}/>);
-  assert.match(html,/일정·할 일 정리/);assert.match(html,/실천 확인/);assert.match(html,/강아지와 성장/);
+  assert.match(html,/일정·To-do 정리/);assert.match(html,/실천 확인/);assert.match(html,/강아지와 성장/);
   assert.match(html,/안내를 닫고 계획부터 시작/);assert.match(html,/언제든 다시 볼 수/);
   assert.match(html,/aria-pressed="true"/);assert.doesNotMatch(html,/<input|<select/);
 });

@@ -10,6 +10,7 @@ import { captureExecutionPlans } from "./execution-plan";
 
 export function relatedSources(app:AppState,source:PetSource):PetSource[]{
   if(source.kind==="todo"){
+    if(source.sessionId)return [source];
     const blocks=app.planner?.blocks.filter(b=>b.todoId===source.id&&occursOn(b,source.date))??[];
     return blocks.length===1?[source,...relatedSources(app,{kind:"planner",id:blocks[0].id,date:source.date})]:[source];
   }
@@ -29,17 +30,22 @@ function validateSource(app:AppState,source:PetSource,type:string,sleep:SleepRec
     const block=app.planner?.blocks.find(b=>b.id===source.id);
     if(!block||!occursOn(block,source.date))throw new PetError("해당 날짜의 일정을 다시 확인해주세요.",409);
   }else if(source.kind==="todo"){
-    if(!app.planner?.todos?.some(todo=>todo.id===source.id))throw new PetError("해당 할 일을 다시 확인해주세요.",409);
+    if(!app.planner?.todos?.some(todo=>todo.id===source.id))throw new PetError("해당 To-do를 다시 확인해주세요.",409);
   }else if(source.kind==="sleep"){
     if(type!=="sleep"||!sleep.some(r=>r.sessionDate===source.date&&r.kind==="bed"&&r.actualAt)||!sleep.some(r=>r.sessionDate===source.date&&r.kind==="wake"&&r.actualAt))throw new PetError("취침·기상 실제 시각을 먼저 확인해주세요.");
   }
 }
-export function projectPetRecords(app:AppState,doc:PetDocument,cancelledIds:string[]=[]):AppState{
+export function projectPetRecords(app:AppState,doc:PetDocument,cancelledIds:string[]=[],changedIds:string[]=[]):AppState{
   const next=structuredClone(app);
+  const independentTodos=new Set(doc.records.flatMap(r=>r.sources.filter(s=>s.kind==="todo"&&s.sessionId).map(s=>s.id)));
   for(const record of doc.records.filter(r=>!r.cancelled||cancelledIds.includes(r.id)))for(const source of record.sources){
     if(source.kind==="todo"&&next.planner?.todos){
       const todo=next.planner.todos.find(t=>t.id===source.id);
       if(todo){
+        if(independentTodos.has(todo.id)||todo.completionMode==="explicit"){
+          if(source.sessionId&&changedIds.includes(record.id)&&!record.cancelled&&record.todoComplete!==undefined){todo.status=record.todoComplete?"done":"open";todo.completedAt=record.todoComplete?record.end:undefined;todo.completionMode="explicit";}
+          continue;
+        }
         const completed=doc.records.filter(r=>!r.cancelled&&r.status==="done"&&r.sources.some(s=>s.kind==="todo"&&s.id===source.id)).sort((a,b)=>b.end.localeCompare(a.end))[0];
         todo.status=completed?"done":"open";todo.completedAt=completed?.end;
       }
@@ -98,6 +104,14 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
       const oldRecord=cmd.action==="edit"?doc.records.find(r=>r.id===cmd.id&&!r.cancelled):undefined;
       if(cmd.action==="edit"&&!oldRecord)throw new PetError("수정할 기록이 없거나 보관 기간이 지났어요.",404);
       if(oldRecord&&!oldRecord.sources.some(s=>sourceKey(s)===sourceKey(v.source)))throw new PetError("원본 기록의 연결을 확인해주세요.",409);
+      if((v.newTodo||v.todoComplete!==undefined)&&(!v.source.sessionId||v.source.kind!=="todo"))throw new PetError("To-do 실천 연결을 확인해주세요.");
+      if(v.newTodo){
+        if(oldRecord||v.linkTo||app.planner?.todos?.some(t=>t.id===v.source.id))throw new PetError("새 To-do 연결을 다시 확인해주세요.",409);
+        if((app.planner?.todos?.length??0)>=200)throw new PetError("To-do는 최대 200개까지 저장할 수 있어요.");
+        app.planner??={setupComplete:false,blocks:[],templates:[]};
+        app.planner.todos=[...(app.planner.todos??[]),{id:v.source.id,title:v.newTodo.title,category:v.newTodo.category,status:"open",todayDate:v.source.date,location:"",notes:"",checklist:[]}];
+      }
+      if(v.linkTo&&v.source.sessionId)throw new PetError("추가 실천은 새 시간으로 기록하거나 기존 실천을 수정해주세요.");
       // A saved fact stays editable after its plan is moved or removed. Sleep still
       // requires its independently verified bed/wake records; new sources always validate.
       if(!oldRecord||v.source.kind==="sleep")validateSource(app,v.source,v.type,sleep);
@@ -130,7 +144,7 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
           (v.type==="leisure"||v.type==="growth"||v.type==="study")&&routine?.activity?.domain==="reading"?"reading":v.type==="exercise"&&/산책|걷기|walk/i.test(v.title)?"walk":
           v.type==="exercise"&&/유산소|달리기|러닝|자전거|수영|cardio|running/i.test(v.title)?"cardio":undefined;
         if(todo&&v.title.length<=60){const previous=todo.title;todo.title=v.title;for(const linkedBlock of app.planner?.blocks??[])if(linkedBlock.todoId===todo.id&&linkedBlock.title===previous)linkedBlock.title=v.title;for(const entry of app.planner?.records??[])if(app.planner?.blocks.some(b=>b.id===entry.blockId&&b.todoId===todo.id)&&entry.title===previous)entry.title=v.title;}
-        const record:PetExecution={growthKind:oldRecord&&oldRecord.type===v.type?oldRecord.growthKind:growthKind,id:oldRecord?.id??input.key,title:v.title,type:v.type,start:v.start,end:v.end,intensity:v.intensity,burden,fullness:v.type==="meal"?v.fullness:undefined,mealMinutes:v.type==="meal"?v.mealMinutes:undefined,breaks:v.breaks,status:v.status,sources:oldRecord?.sources??sources,cancelled:false,feeling:oldRecord?.feeling??"same",updatedAt:at};
+        const record:PetExecution={growthKind:oldRecord&&oldRecord.type===v.type?oldRecord.growthKind:growthKind,id:oldRecord?.id??input.key,title:v.title,type:v.type,start:v.start,end:v.end,intensity:v.intensity,burden,fullness:v.type==="meal"?v.fullness:undefined,mealMinutes:v.type==="meal"?v.mealMinutes:undefined,breaks:v.breaks,status:v.status,...(v.todoComplete!==undefined?{todoComplete:v.todoComplete}:oldRecord?.todoComplete!==undefined?{todoComplete:oldRecord.todoComplete}:{}),sources:oldRecord?.sources??sources,cancelled:false,feeling:oldRecord?.feeling??"same",updatedAt:at};
         record.plans=oldRecord?oldRecord.plans:captureExecutionPlans(app,sources,now);
         doc.records=doc.records.filter(r=>r.id!==record.id);doc.records.push(record);changedId=record.id;
       }
@@ -146,5 +160,5 @@ export function applyPetCommand(old:PetDocument|null,app:AppState,input:PetReque
   // Edits, linking and idempotent retries never replay an earned reaction.
   const reactionId=cmd.action==="record"&&changedId?input.key:undefined;
   doc.receipts=[...doc.receipts.filter(r=>r.key!==input.key),{key:input.key,hash:JSON.stringify(cmd)}].slice(-100);
-  return {document:doc,app:projectPetRecords(app,doc,cmd.action==="cancel"?[cmd.id]:[]),reactionId};
+  return {document:doc,app:projectPetRecords(app,doc,cmd.action==="cancel"?[cmd.id]:[],changedId&&(cmd.action==="record"||cmd.action==="edit")&&cmd.record.todoComplete!==undefined?[changedId]:[]),reactionId};
 }
