@@ -1,4 +1,4 @@
-import { localDate,type AppState,type Checkin } from "./model";
+import { localDate,initialCheckin,type AppState,type Checkin } from "./model";
 import { addDate } from "./planner";
 import { actualTimeSpans,plannedLoad,partitionTime } from "./lifestyle-charts";
 import { humanDocument } from "./activity-journal";
@@ -111,4 +111,12 @@ export function morningSimilarity(a:MorningRecord,b:MorningRecord):number|null{
   // Rest is comparable only when both days have actual activity coverage.
   if(a.previousActivityMinutes>0&&b.previousActivityMinutes>0)dims.push({weight:15,distance:Math.min(1,Math.abs(a.previousRest-b.previousRest)/120)});
   return 1-dims.reduce((n,d)=>n+d.weight*d.distance,0)/dims.reduce((n,d)=>n+d.weight,0);
+}
+
+/** Rebuild recorded sleep context after correction without inventing a new mood report. */
+export function refreshMorningSleep(app:AppState,pet:PetDocument|null,date:string):AppState{
+ const row=app.morningRecords?.find(r=>r.date===date);if(!row||row.sleepSource==="reported")return app;
+ const corrected=captureMorning(app,{...initialCheckin(app.answers),morning:true,energyKnown:true,reported:true,sleepKnown:false,energy:row.energy,unwell:row.unwell},pet,new Date(row.recordedAt));
+ if(!corrected)return app;
+ const next=withMorning(app,corrected);return {...next,days:next.days.map(day=>day.date===date&&day.checkin.morning?{...day,checkin:{...day.checkin,sleepKnown:corrected.sleepHours!==null&&corrected.sleepHours<=14,...(corrected.sleepHours!==null&&corrected.sleepHours<=14?{sleep:corrected.sleepHours}:{})}}:day)};
 }

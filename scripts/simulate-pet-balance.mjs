@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {mkdir,writeFile} from 'node:fs/promises';
+await mkdir('outputs/sleep-audit',{recursive:true});
+await build({stdin:{contents:'export {newPetDocument,calculatePet} from "./lib/pet-engine";export {calculateBurden} from "./lib/life-burden";',resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'esm',outfile:'outputs/sleep-audit/simulator.mjs'});
+const {newPetDocument,calculatePet,calculateBurden}=await import('../outputs/sleep-audit/simulator.mjs');
+const begin=Date.parse('2026-12-05T00:00:00+09:00'),iso=h=>new Date(begin+h*3600000).toISOString();
+const scenarios=[['기준 하루',[['sleep',7],['study',10],['meal',3],['commute',2],['rest',2]]],['집중과 휴식',[['sleep',7],['study',8],['commute',2],['meal',3],['rest',4]]],['육체 부담이 큰 하루',[['sleep',7],['work',8],['exercise',2],['commute',2],['meal',3],['rest',2]]]];
+const result=scenarios.map(([name,recipe])=>{let cursor=0;const doc=newPetDocument('솜이',name,new Date(begin));doc.seed.stats.stamina=20;doc.seed.stats.fullness=80;
+ doc.records=recipe.map(([type,hours],index)=>{const from=cursor;cursor+=hours;return {id:name+index,title:type,type,start:iso(type==='meal'?cursor:from),end:iso(cursor),...(type==='meal'?{mealMinutes:hours*60,fullness:80}:{}),intensity:'moderate',status:'done',cancelled:false,feeling:'same',sources:[{kind:'manual',id:String(index),date:'2026-12-05'}],updatedAt:iso(cursor)};});
+ assert.equal(cursor,24);const view=calculatePet(doc,new Date(iso(24))),burden=calculateBurden(doc.records,new Date(iso(24)));
+ return {name,startStamina:20,hours:Object.fromEntries(recipe),endStamina:view.stats.stamina,maxStamina:view.stats.maxStamina,burden:burden.score,wisdom:view.stats.learningTotalXP,power:view.stats.fitnessTotalXP};});
+assert.equal(result[0].burden,80);assert.ok(result[1].endStamina>result[0].endStamina);assert.ok(result[2].endStamina<25);
+await writeFile('outputs/sleep-audit/balance-scenarios.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));

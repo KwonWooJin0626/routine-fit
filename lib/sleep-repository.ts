@@ -4,7 +4,8 @@ import { and,eq,lt,desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { sleepProfiles,sleepRecords,sleepDeliveries,userStates } from "@/db/schema";
 import { syncPetSleep } from "./pet-repository";
-import { defaultSleepSettings,sleepSettingsSchema,koreanDate,shiftDate,type SleepRecord } from "./sleep";
+import { defaultSleepSettings,sleepSettingsSchema,koreanDate,shiftDate,plannedSleepTime,sleepPairKey,type SleepRecord } from "./sleep";
+import { PetError } from "./pet-model";
 import { readSleepToken } from "./sleep-token";
 import type { SleepRepository } from "./sleep-api";
 
@@ -30,12 +31,28 @@ export const sleepRepository:SleepRepository={
     const existing=await tx.select().from(sleepRecords).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.sessionDate,value.sessionDate),eq(sleepRecords.kind,value.kind))).limit(1);
     if(existing[0])return record(existing[0]);
     const rows=await tx.insert(sleepRecords).values({...value,id:recordId(userId,value.sessionDate,value.kind),userId}).onConflictDoNothing().returning();
-    if(rows[0])return record(rows[0]);
+    if(rows[0]){if(value.actualAt)await syncPetSleep(tx,userId,new Date(value.updatedAt),value.sessionDate,true);return record(rows[0]);}
     const old=await tx.select().from(sleepRecords).where(and(eq(sleepRecords.id,recordId(userId,value.sessionDate,value.kind)),eq(sleepRecords.userId,userId))).limit(1);
     return record(old[0]);
     });
   },
-  async correct(userId,id,actualAt,now){return getDb().transaction(async tx=>{await tx.select().from(userStates).where(eq(userStates.userId,userId)).for("update");const rows=await tx.update(sleepRecords).set({actualAt,updatedAt:now}).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.id,id))).returning();if(rows[0])await syncPetSleep(tx,userId,new Date(now));return rows[0]?record(rows[0]):null;});},
+  async correct(userId,id,actualAt,now){return getDb().transaction(async tx=>{await tx.select().from(userStates).where(eq(userStates.userId,userId)).for("update");const rows=await tx.update(sleepRecords).set({actualAt,updatedAt:now}).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.id,id))).returning();if(rows[0])await syncPetSleep(tx,userId,new Date(now),rows[0].sessionDate,true);return rows[0]?record(rows[0]):null;});},
+  async session(userId,input,now){return getDb().transaction(async tx=>{
+    const [owner]=await tx.select().from(userStates).where(eq(userStates.userId,userId)).for("update");if(!owner)throw new PetError("기초 정보를 먼저 저장해주세요.",409);
+    const date=koreanDate(new Date(input.end)),at=now.toISOString();
+    await tx.insert(sleepProfiles).values({userId,settings:JSON.stringify({...defaultSleepSettings(),goalEnabled:false}),email:"",revision:1,updatedAt:at}).onConflictDoNothing();
+    const [profile]=await tx.select().from(sleepProfiles).where(eq(sleepProfiles.userId,userId));const settings=sleepSettingsSchema.parse(JSON.parse(profile.settings));
+    const existing=await tx.select().from(sleepRecords).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.sessionDate,date)));
+    if(sleepPairKey(existing.map(record),date)!==input.expected){
+      if(existing.find(r=>r.kind==="bed")?.actualAt===input.start&&existing.find(r=>r.kind==="wake")?.actualAt===input.end)return existing.map(record);
+      throw new PetError("다른 창에서 수면 기록이 바뀌었어요. 다시 불러온 뒤 확인해주세요.",409);
+    }
+    for(const kind of ["bed","wake"] as const){const actualAt=kind==="bed"?input.start:input.end;const values={id:recordId(userId,date,kind),userId,sessionDate:date,kind,plannedAt:settings.goalEnabled===false?actualAt:plannedSleepTime(date,kind,settings),checkedAt:at,actualAt,method:settings.goalEnabled===false?"web-no-target":"web",updatedAt:at};
+      const previous=existing.find(r=>r.kind===kind);if(previous)await tx.update(sleepRecords).set({actualAt,updatedAt:at}).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.id,previous.id)));else await tx.insert(sleepRecords).values(values);
+    }
+    await syncPetSleep(tx,userId,now,date,true);
+    return (await tx.select().from(sleepRecords).where(and(eq(sleepRecords.userId,userId),eq(sleepRecords.sessionDate,date)))).map(record);
+  });},
   async emailCheckin(userId,token,now){
     const secret=process.env.SLEEP_TOKEN_SECRET;if(!secret)return null;
     const claim=readSleepToken(token,secret,now.getTime());if(!claim||claim.userId!==userId)return null;

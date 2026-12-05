@@ -3,7 +3,7 @@ import { executionSegments } from "./pet-execution";
 import { petHygiene } from "./pet-hygiene";
 import { PetError,type PetDocument,type PetExecution,type PetCommand } from "./pet-model";
 
-export const PET_ITEMS={bone:{name:"바삭 뼈다귀 쿠키",price:5,affinity:3},meat:{name:"말랑 고기 큐브",price:8,affinity:5},star:{name:"반짝 별 쿠키",price:12,affinity:8},soap:{name:"보송 비누",price:10,affinity:0}} as const;
+export const PET_ITEMS={bone:{name:"바삭 뼈다귀 쿠키",price:5,affinity:3,fullness:10},meat:{name:"말랑 고기 큐브",price:8,affinity:5,fullness:20},star:{name:"반짝 별 쿠키",price:12,affinity:8,fullness:30},soap:{name:"보송 비누",price:10,affinity:0,fullness:0}} as const;
 export type PetItemId=keyof typeof PET_ITEMS;
 export type SnackId=Exclude<PetItemId,"soap">;
 export type CareKind="feed"|"brush"|"bath";

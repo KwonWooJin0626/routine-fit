@@ -2,7 +2,8 @@
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import type { AppState } from "@/lib/model";
 import { applyJournalCommand,humanDocument } from "@/lib/activity-journal";
-import { executionsOverlap } from "@/lib/pet-execution";
+import { reconcileSleepSession } from "@/lib/sleep-journal";
+import { refreshMorningSleep } from "@/lib/morning-insights";
 import { companionView } from "@/lib/companion-view";
 import { useVisibleMinute } from "./use-visible-minute";
 import type { PetCommand,PetResult } from "@/lib/pet-model";
@@ -40,20 +41,15 @@ export function usePetCompanion(app:AppState|null,revision:number,demo:boolean,o
   }
   async function updateSleep(records:SleepRecord[]){
     if(!current.current.demo){await reload();return;}
+    const old=current.current.result,c=current.current;if(!c.app)return;const doc=humanDocument(c.app,old?.document);let journal=doc.records;
+    const dates=[...new Set(records.map(r=>r.sessionDate))];for(const date of dates)journal=reconcileSleepSession(journal,records,date,new Date(),true);
     demoSleep.current=records;
-    const old=current.current.result,c=current.current;if(!c.app)return;const doc=structuredClone(humanDocument(c.app,old?.document));
-    for(const r of doc.records.filter(r=>!r.cancelled&&r.type==="sleep")){
-      const source=r.sources.find(s=>s.kind==="sleep");if(!source)continue;
-      const start=records.find(s=>s.kind==="bed"&&s.sessionDate===source.date)?.actualAt,end=records.find(s=>s.kind==="wake"&&s.sessionDate===source.date)?.actualAt;
-      if(!start||!end){r.cancelled=true;continue;}
-      if(start>=end||doc.records.some(other=>!other.cancelled&&other.id!==r.id&&other.type!=="meal"&&executionsOverlap(other,{start,end})))throw Error("수면 실제 구간이 다른 활동과 겹쳐요. 시각을 다시 확인해주세요.");
-      r.start=start;r.end=end;
-    }
-    const document=old?.document?{...old.document,records:doc.records.filter(r=>r.end>=old.document!.seed.at)}:null;
-    setResult({document,view:document?companionView(document,{...c.app,activityJournal:{records:doc.records,receipts:doc.receipts}}):null,revision:(old?.revision??0)+(document?1:0),appRevision:c.revision+1});
-    c.onApp({...c.app,activityJournal:{records:doc.records,receipts:doc.receipts}},c.revision+1);
+    const document=old?.document?{...old.document,records:journal.filter(r=>r.end>=old.document!.seed.at)}:null;
+    let app:AppState={...c.app,activityJournal:{records:journal,receipts:doc.receipts}};for(const date of dates)app=refreshMorningSleep(app,document,date);
+    setResult({document,view:document?companionView(document,app):null,revision:(old?.revision??0)+(document?1:0),appRevision:c.revision+1});
+    c.onApp(app,c.revision+1);
   }
   const minute=useVisibleMinute();
   const displayed=useMemo(()=>result?.document?{...result,view:companionView(result.document,app,new Date(Math.max(minute?.getTime()??0,Date.now())))}:result,[result,app,minute]);
-  return {result:displayed,error,loading,reload,mutate,updateSleep,clear:()=>{setResult(null);retry.current=null;demoSleep.current=[];}};
+  return {sleepRecords:demoSleep.current,result:displayed,error,loading,reload,mutate,updateSleep,clear:()=>{setResult(null);retry.current=null;demoSleep.current=[];}};
 }

@@ -8,7 +8,8 @@ import { calculatePet,compactPet } from "./pet-engine";
 import { commandAlreadyApplied,projectPetRecords } from "./pet-actions";
 import { PetError,type PetDocument,type PetRequest,type PetResult } from "./pet-model";
 import type { SleepRecord } from "./sleep";
-import { executionsOverlap } from "./pet-execution";
+import { reconcileSleepSession } from "./sleep-journal";
+import { refreshMorningSleep } from "./morning-insights";
 import { syncStoredRecommendations } from "./recommendation-repository";
 
 import { applyJournalCommand,humanDocument } from "./activity-journal";
@@ -52,23 +53,18 @@ export const petRepository={
 };
 
 // Called inside the sleep write transaction, after locking user_states first.
-export async function syncPetSleep(tx:PetTransaction,userId:string,now=new Date()){
+export async function syncPetSleep(tx:PetTransaction,userId:string,now=new Date(),sessionDate?:string,activate=false){
   const [user]=await tx.select().from(userStates).where(eq(userStates.userId,userId));if(!user)return;
   const [row]=await tx.select().from(petCompanions).where(eq(petCompanions.userId,userId));
-  const game=row?readPetDocument(row.payload):null,app=stateSchema.parse(JSON.parse(user.payload)),doc=humanDocument(app,game);
-  const sleeps=await tx.select().from(sleepRecords).where(eq(sleepRecords.userId,userId));let changed=false;
-  for(const record of doc.records.filter(r=>!r.cancelled&&r.type==="sleep")){
-    const source=record.sources.find(s=>s.kind==="sleep");if(!source)continue;
-    const start=sleeps.find(r=>r.sessionDate===source.date&&r.kind==="bed")?.actualAt,end=sleeps.find(r=>r.sessionDate===source.date&&r.kind==="wake")?.actualAt;
-    if(!start||!end){record.cancelled=true;record.updatedAt=now.toISOString();changed=true;continue;}
-    if(record.start===start&&record.end===end)continue;
-    if(start>=end||Date.parse(end)>now.getTime()||Date.parse(end)-Date.parse(start)>24*3600000)throw new PetError("취침·기상 구간을 다시 확인해주세요.");
-    if(doc.records.some(r=>!r.cancelled&&r.type!=="meal"&&r.id!==record.id&&executionsOverlap(r,{start,end})))throw new PetError("수면 구간이 다른 실제 수행과 겹쳐요. 수행 시각을 먼저 확인해주세요.",409);
-    record.start=start;record.end=end;record.updatedAt=now.toISOString();changed=true;
-  }
-  if(changed){
-    app.activityJournal={records:doc.records,receipts:doc.receipts};
-    await tx.update(userStates).set({payload:JSON.stringify(app),revision:user.revision+1,updatedAt:now.toISOString()}).where(eq(userStates.userId,userId));
-    if(game&&row){game.records=doc.records.filter(r=>r.end>=game.seed.at);calculatePet(game,now);await tx.update(petCompanions).set({payload:JSON.stringify(game),revision:row.revision+1,updatedAt:now.toISOString()}).where(eq(petCompanions.userId,userId));}
-  }
+  const game=row?readPetDocument(row.payload):null;let app=stateSchema.parse(JSON.parse(user.payload));const before=app,doc=humanDocument(app,game);
+  const sleeps=await tx.select().from(sleepRecords).where(eq(sleepRecords.userId,userId));let records=doc.records;
+  const dates=sessionDate?[sessionDate]:[...new Set(doc.records.flatMap(r=>r.sources.filter(s=>s.kind==="sleep").map(s=>s.date)))];
+  for(const date of dates)records=reconcileSleepSession(records,sleeps as SleepRecord[],date,now,activate);
+  if(JSON.stringify(records)===JSON.stringify(doc.records))return;
+  app={...app,activityJournal:{records,receipts:doc.receipts}};
+  for(const date of dates)app=refreshMorningSleep(app,game,date);
+  if(!stateSchema.safeParse(app).success)throw new PetError("수면 기록의 저장 범위를 확인해주세요.");
+  await tx.update(userStates).set({payload:JSON.stringify(app),revision:user.revision+1,updatedAt:now.toISOString()}).where(eq(userStates.userId,userId));
+  await syncStoredRecommendations(tx,userId,before,app,undefined,now);
+  if(game&&row){game.records=records.filter(r=>r.end>=game.seed.at);calculatePet(game,now);await tx.update(petCompanions).set({payload:JSON.stringify(game),revision:row.revision+1,updatedAt:now.toISOString()}).where(eq(petCompanions.userId,userId));}
 }

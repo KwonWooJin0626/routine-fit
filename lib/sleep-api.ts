@@ -1,4 +1,4 @@
-import { defaultSleepSettings,sleepSettingsSchema,sleepCheckinSchema,sleepCorrectionSchema,plannedSleepTime,sleepSessionDate,validateActualAt,type SleepSettings,type SleepRecord } from "./sleep";
+import { defaultSleepSettings,sleepSettingsSchema,sleepCheckinSchema,sleepCorrectionSchema,sleepSessionSchema,validSleepSession,plannedSleepTime,sleepSessionDate,validateActualAt,type SleepSettings,type SleepRecord,type SleepSessionInput } from "./sleep";
 import { PetError } from "./pet-model";
 
 export type SleepProfile={settings:SleepSettings;revision:number;email:string};
@@ -9,6 +9,7 @@ export interface SleepRepository{
   checkin:(id:string,record:SleepRecord)=>Promise<SleepRecord>;
   correct:(id:string,recordId:string,actualAt:string|null,now:string)=>Promise<SleepRecord|null>;
   emailCheckin:(id:string,token:string,now:Date)=>Promise<SleepRecord|null>;
+  session?:(id:string,input:SleepSessionInput,now:Date)=>Promise<SleepRecord[]>;
 }
 const response=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
 export function createSleepHandlers(identity:()=>Promise<SleepIdentity|null>,repo:SleepRepository,capability:()=>{mailConfigured:boolean;schedulerConfigured:boolean;mealMailConfigured?:boolean},clock=()=>new Date()){
@@ -38,15 +39,16 @@ export function createSleepHandlers(identity:()=>Promise<SleepIdentity|null>,rep
     },
     async POST(request:Request){
       const user=await identity();if(!user)return response({error:"로그인이 필요해요."},401);if(!sameOrigin(request))return response({error:"같은 사이트에서 요청해주세요."},403);
-      let input:ReturnType<typeof sleepCheckinSchema.parse>;
-      try{const raw=await request.text();if(raw.length>4000)return response({error:"입력이 너무 길어요."},413);input=sleepCheckinSchema.parse(JSON.parse(raw));}catch{return response({error:"체크인 내용을 확인해주세요."},400);}
+      let input:ReturnType<typeof sleepCheckinSchema.parse>|SleepSessionInput;
+      try{const raw=await request.text();if(raw.length>4000)return response({error:"입력이 너무 길어요."},413);const body=JSON.parse(raw);input=body.action==="session"?sleepSessionSchema.parse(body):sleepCheckinSchema.parse(body);}catch{return response({error:"체크인 내용을 확인해주세요."},400);}
       try{
+        if("action" in input){const now=clock();if(!validSleepSession(input.start,input.end,now))return response({error:"실제 취침·기상 시각을 확인해주세요. 최근 90일, 최대 24시간이며 미래 시각은 사용할 수 없어요."},400);if(!repo.session)return response({error:"수면 저장 기능을 다시 불러와주세요."},503);return response({records:await repo.session(user.userId,input,now)});}
         const now=clock();if(input.token){const record=await repo.emailCheckin(user.userId,input.token,now);return record?response({record}):response({error:"만료·사용되었거나 현재 계정과 다른 확인 링크예요. 웹 체크인을 이용해주세요."},400);}
         const {profile}=await repo.get(user.userId),settings=profile?.settings??defaultSleepSettings(),hasTarget=!!profile&&settings.goalEnabled!==false;
         if(input.actualAt&&!validateActualAt(input.actualAt,now.toISOString(),now))return response({error:"실제 시각은 미래이거나 확인 시각과 너무 멀 수 없어요."},400);
-        const date=sleepSessionDate(input.kind,now,settings),record:SleepRecord={id:`${date}-${input.kind}`,sessionDate:date,kind:input.kind,plannedAt:hasTarget?plannedSleepTime(date,input.kind,settings):now.toISOString(),checkedAt:now.toISOString(),actualAt:input.actualAt??null,method:!hasTarget?"web-no-target":input.kind==="bed"&&settings.bedReference==="alarm-setting"?"alarm-setting":"web",updatedAt:now.toISOString()};
+        const date=sleepSessionDate(input.kind,input.actualAt?new Date(input.actualAt):now,settings),record:SleepRecord={id:`${date}-${input.kind}`,sessionDate:date,kind:input.kind,plannedAt:hasTarget?plannedSleepTime(date,input.kind,settings):now.toISOString(),checkedAt:now.toISOString(),actualAt:input.actualAt??null,method:!hasTarget?"web-no-target":input.kind==="bed"&&settings.bedReference==="alarm-setting"?"alarm-setting":"web",updatedAt:now.toISOString()};
         return response({record:await repo.checkin(user.userId,record)});
-      }catch{return response({error:"체크인을 저장하지 못했어요. 다시 시도해주세요."},503);}
+      }catch(e){return e instanceof PetError?response({error:e.message},e.status):response({error:"체크인을 저장하지 못했어요. 다시 시도해주세요."},503);}
     },
     async PATCH(request:Request){
       const user=await identity();if(!user)return response({error:"로그인이 필요해요."},401);if(!sameOrigin(request))return response({error:"같은 사이트에서 요청해주세요."},403);

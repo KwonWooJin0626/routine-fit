@@ -29,9 +29,10 @@ function DetailedCheckin({initial,style,hasActivities=false,onPlan,busy,error,on
     {step===5&&<><ChoiceButtons label="오늘 운동 계획" value={c.exerciseType??"unknown"} options={{unknown:"아직 몰라요",none:"없어요",light:"가벼운 활동",strength:"근력운동",cardio:"유산소운동"}} onChange={v=>set(p=>({...p,exerciseType:v as Checkin["exerciseType"],exerciseMinutes:0}))}/>{c.exerciseType&&!["none","unknown"].includes(c.exerciseType)&&<ChoiceButtons label="예정 시간" value={String(c.exerciseMinutes??0)} options={{0:"시간 미정",15:"15분",30:"30분",60:"60분",90:"90분",120:"120분"}} onChange={v=>update("exerciseMinutes",Number(v))}/>}</>}
     {step===6&&<ChoiceButtons label="공부·집중 업무 예정 시간" value={String(c.studyMinutes??0)} options={{0:"아직 몰라요·없어요",60:"1시간",120:"2시간",240:"4시간",360:"6시간 이상"}} onChange={v=>update("studyMinutes",Number(v))}/>}
     {step===7&&<><ChoiceButtons label="오늘 스트레스" value={String(c.stress)} options={{1:"편안해요",2:"낮아요",3:"보통",4:"높아요",5:"매우 높아요"}} onChange={v=>update("stress",Number(v))}/><ChoiceButtons label="오늘 일정의 여유" value={c.busy?"busy":"usual"} options={{usual:"평소와 비슷해요",busy:"평소보다 바빠요"}} onChange={v=>update("busy",v==="busy")}/></>}
-    {step===total-1&&c.energyKnown&&<label><input type="checkbox" checked={!!c.morning} onChange={e=>update("morning",e.target.checked)}/>기상 후 컨디션으로 기록하기</label>}
+
     {step===total-1&&<details className="question-help"><summary>루틴 미리보기</summary><ul>{preview(c).routines.map(r=><li key={r.id}>{r.title} · {r.minutes}분</li>)}</ul><p>완료·직접 추가한 루틴은 유지해요. 저장 후 오늘의 루틴으로 이동해요.</p></details>}
     </>}
+    {step===total-1&&c.energyKnown&&<label><input type="checkbox" checked={!!c.morning} onChange={e=>update("morning",e.target.checked)}/>기상 후 컨디션으로 기록하기</label>}
   </QuestionFrame>;
 }
 

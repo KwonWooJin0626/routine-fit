@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {parseEnv} from "node:util";
+import {eq,and} from "drizzle-orm";
+import {getDb} from "../db";
+import {userStates,sleepRecords} from "../db/schema";
+import {sleepRepository} from "../lib/sleep-repository";
+import {createSleepHandlers} from "../lib/sleep-api";
+import {defaultSleepSettings,koreanDate,sleepPairKey,shiftDate} from "../lib/sleep";
+import {defaultAnswers,defaultSchedule,initialCheckin,type AppState} from "../lib/model";
+import {captureMorning,withMorning} from "../lib/morning-insights";
+import {petRepository} from "../lib/pet-repository";
+
+const prod=parseEnv(await readFile('.env.production.local','utf8'));assert.ok(process.env.DATABASE_URL&&process.env.DATABASE_URL!==prod.DATABASE_URL,'Separate development DB required');
+const db=getDb(),id='qa_sleep_pipeline_'+randomUUID(),other=id+'_other',date=koreanDate(new Date()),now=new Date(date+'T09:00:00+09:00'),start=new Date(shiftDate(date,-1)+'T23:00:00+09:00').toISOString(),end=new Date(date+'T07:00:00+09:00').toISOString();
+const seed:AppState={version:1,consentAt:now.toISOString(),consentVersion:'2026-10-growth-v1',answers:{...defaultAnswers,name:'수면 연결 검증'},schedule:defaultSchedule,days:[],inbody:[]};
+const app=withMorning(seed,captureMorning(seed,{...initialCheckin(seed.answers),energy:4,reported:true,energyKnown:true,morning:true,sleepKnown:false},null,now));
+const post=(body:unknown,origin='https://routine.test')=>new Request('https://routine.test/api/sleep',{method:'POST',headers:{origin},body:JSON.stringify(body)});
+const api=createSleepHandlers(async()=>({userId:id,email:'',verified:true}),sleepRepository,()=>({mailConfigured:false,schedulerConfigured:false}),()=>now);
+const load=async()=>{const [row]=await db.select().from(userStates).where(eq(userStates.userId,id));return {...row,state:JSON.parse(row.payload) as AppState};};
+let stage='setup';
+try{
+ await db.insert(userStates).values([id,other].map(userId=>({userId,payload:JSON.stringify(app),revision:1,updatedAt:now.toISOString()})));
+ await sleepRepository.settings(id,'',defaultSleepSettings(),0);
+ for(const kind of ['bed','wake'] as const)await sleepRepository.checkin(id,{id:'placeholder',sessionDate:date,kind,plannedAt:kind==='bed'?start:end,checkedAt:now.toISOString(),actualAt:null,method:'web',updatedAt:now.toISOString()});
+ stage='check-in is not actual sleep';assert.equal((await load()).state.activityJournal,undefined);
+ const existing=(await sleepRepository.get(id)).records,body={action:'session',start,end,expected:sleepPairKey(existing,date)};
+ stage='atomic paired self-report → journal → morning context, no pet required';
+ const res=await api.POST(post(body));assert.equal(res.status,200,JSON.stringify(await res.clone().json()));let stored=await load();
+ assert.equal(stored.state.activityJournal!.records.length,1);assert.equal(stored.state.morningRecords![0].sleepHours,8);assert.equal(stored.state.morningRecords![0].energy,4);assert.equal((await petRepository.get(id,now)).document,null);
+ const first=stored.state.activityJournal!.records[0],saved=(await sleepRepository.get(id)).records;
+ for(const r of saved)assert.equal(r.checkedAt,existing.find(v=>v.kind===r.kind)!.checkedAt);
+ stage='retry does not duplicate or increment revision';assert.equal((await api.POST(post(body))).status,200);assert.equal((await load()).revision,stored.revision);
+ stage='stale and concurrent changes';const shared=sleepPairKey(saved,date);
+ const changes=await Promise.all([api.POST(post({...body,end:new Date(date+'T06:00:00+09:00').toISOString(),expected:shared})),api.POST(post({...body,end:new Date(date+'T06:30:00+09:00').toISOString(),expected:shared}))]);
+ assert.deepEqual(changes.map(r=>r.status).sort(),[200,409]);stored=await load();assert.equal(stored.state.activityJournal!.records.length,1);assert.equal(stored.state.activityJournal!.records[0].id,first.id);
+ stage='overlap fails atomically';const before=(await sleepRepository.get(id)).records,current=stored.state.activityJournal!.records[0];
+ const work={...current,id:'overlap-work',type:'work' as const,start:new Date(date+'T07:00:00+09:00').toISOString(),end:new Date(date+'T08:00:00+09:00').toISOString(),sources:[{kind:'manual' as const,id:'work',date}]};
+ stored.state.activityJournal!.records.push(work);await db.update(userStates).set({payload:JSON.stringify(stored.state),revision:stored.revision+1}).where(eq(userStates.userId,id));
+ const clash=await api.POST(post({...body,end:new Date(date+'T07:30:00+09:00').toISOString(),expected:sleepPairKey(before,date)}));assert.equal(clash.status,409);assert.deepEqual((await sleepRepository.get(id)).records,before);
+ stage='clear/restore follows same record, preserving original check-ins';const wake=before.find(r=>r.kind==='wake')!;await sleepRepository.correct(id,wake.id,null,now.toISOString());stored=await load();assert.equal(stored.state.activityJournal!.records.find(r=>r.id===first.id)!.cancelled,true);assert.equal(stored.state.morningRecords![0].sleepSource,'unknown');
+ const missing=(await sleepRepository.get(id)).records;assert.equal((await api.POST(post({...body,end:current.end,expected:sleepPairKey(missing,date)}))).status,200);stored=await load();assert.equal(stored.state.activityJournal!.records.filter(r=>r.type==='sleep').length,1);assert.equal(stored.state.activityJournal!.records.find(r=>r.id===first.id)!.cancelled,false);
+ stage='ownership, authentication, origin, strict payload and future time';
+ assert.equal(await sleepRepository.correct(other,wake.id,null,now.toISOString()),null);
+ assert.equal((await createSleepHandlers(async()=>null,sleepRepository,()=>({mailConfigured:false,schedulerConfigured:false})).POST(post(body))).status,401);
+ assert.equal((await api.POST(post(body,'https://evil.test'))).status,403);assert.equal((await api.POST(post({...body,userId:other}))).status,400);assert.equal((await api.POST(post({...body,end:new Date(now.getTime()+60000).toISOString()}))).status,400);
+ const [untouched]=await db.select().from(userStates).where(eq(userStates.userId,other));assert.equal(untouched.payload,JSON.stringify(app));
+ console.log('PASS real dev DB/authenticated API: check-ins ≠ sleep; paired save+canonical journal+morning update atomic; retry/CAS/imported timestamp preservation; overlap rollback; clear/restore; no-pet support; owner/CSRF/auth/future protection.');
+}catch(e){console.error('FAIL sleep pipeline DB at '+stage);if(e instanceof Error)console.error(e.message);process.exitCode=1;}
+finally{for(const userId of [id,other])await db.delete(userStates).where(eq(userStates.userId,userId));assert.equal((await db.select().from(sleepRecords).where(and(eq(sleepRecords.userId,id)))).length,0);await db.$client.end();}

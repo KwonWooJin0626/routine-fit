@@ -1,0 +1,6 @@
+.sleep-actual-session .form-grid{margin:14px 0;gap:14px}
+.sleep-actual-session .field{min-width:0;margin:0}
+.sleep-actual-session input{width:100%;max-width:100%;min-inline-size:0}
+.sleep-actual-session>.choice-buttons{gap:8px;flex-wrap:wrap}
+.sleep-actual-session p{line-height:1.65}
+@media(max-width:700px){.sleep-actual-session .form-grid{grid-template-columns:minmax(0,1fr)}.sleep-actual-session input{font-size:16px}.sleep-actual-session>.button.primary{width:100%;min-height:44px}}

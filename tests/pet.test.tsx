@@ -125,14 +125,14 @@ test("실제 부담을 우선 적용하고 확인된 항목만 강도를 대체�
   near(v.stats.fullness,45);
 });
 test("한국 자정 전후 운동은 서로 다른 하루 상한을 사용한다",()=>{const d=doc();d.records=[record("exercise",600,1080)];const v=calculatePet(d,later(1080));assert.equal(v.stats.fitnessTotalXP,48);});
-test("실제 수면은 시간당 체력 12를 회복하고 현재 최대 체력을 넘지 않는다",()=>{
- for(const [hours,expected] of [[7,84],[8,96]]){const d=doc();d.seed.stats.stamina=0;d.records=[record("sleep",0,hours*60)];const v=calculatePet(d,later(hours*60));near(v.stats.stamina,expected);near(v.changes[0].stamina,expected);}
+test("실제 수면은 처음 7시간은 시간당 10, 이후 4를 회복하고 현재 최대 체력을 넘지 않는다",()=>{
+ for(const [hours,expected] of [[7,70],[8,74]]){const d=doc();d.seed.stats.stamina=0;d.records=[record("sleep",0,hours*60)];const v=calculatePet(d,later(hours*60));near(v.stats.stamina,expected);near(v.changes[0].stamina,expected);}
  const d=doc();d.seed.stats.stamina=40;d.seed.stats.maxStamina=105;d.records=[record("sleep",0,480)];const v=calculatePet(d,later(480));near(v.stats.stamina,105);near(v.changes[0].stamina,65);
 });
-test("실제 수면 회복은 하루 9시간까지만 적용하며 포만감 감소는 계속된다",()=>{const d=doc();d.seed.stats.stamina=0;d.seed.stats.maxStamina=150;d.seed.stats.stress=100;d.records=[record("sleep",0,600)];const v=calculatePet(d,later(600));assert.equal(v.stats.stamina,108);assert.equal(v.stats.stress,64);near(v.stats.fullness,0);});
+test("실제 수면 회복은 하루 9시간까지만 적용하며 포만감 감소는 계속된다",()=>{const d=doc();d.seed.stats.stamina=0;d.seed.stats.maxStamina=150;d.seed.stats.stress=100;d.records=[record("sleep",0,600)];const v=calculatePet(d,later(600));assert.equal(v.stats.stamina,78);assert.equal(v.stats.stress,64);near(v.stats.fullness,0);});
 test("수면 시간을 정정하거나 취소하면 회복량도 다시 계산된다",()=>{
- const d=doc();d.seed.stats.stamina=0;d.records=[record("sleep",0,420)];near(calculatePet(d,later(420)).stats.stamina,84);
- d.records[0].end=later(360).toISOString();near(calculatePet(d,later(420)).stats.stamina,73);
+ const d=doc();d.seed.stats.stamina=0;d.records=[record("sleep",0,420)];near(calculatePet(d,later(420)).stats.stamina,70);
+ d.records[0].end=later(360).toISOString();near(calculatePet(d,later(420)).stats.stamina,61);
  d.records[0].cancelled=true;near(calculatePet(d,later(420)).stats.stamina,6);
 });
 test("24시간 미기록 이후 자동 변화가 멈추고 새로고침으로 다시 시작하지 않는다",()=>{const d=doc();const a=calculatePet(d,later(1440)),b=calculatePet(d,later(4000));assert.deepEqual(a.stats,b.stats);assert.equal(b.pausedByGap,true);});
