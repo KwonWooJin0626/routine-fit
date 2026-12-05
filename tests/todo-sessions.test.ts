@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { defaultAnswers,defaultSchedule,stateSchema,type AppState } from "../lib/model";
-import { emptyPlanner,plannerTodoSchema } from "../lib/planner-model";
+import { emptyPlanner,plannerTodoSchema,plannerBlockSchema } from "../lib/planner-model";
 import { newPetDocument } from "../lib/pet-engine";
 import { applyJournalCommand,protectsActivityJournal } from "../lib/activity-journal";
 import { petRequestSchema,sourceKey,type PetExecution,type PetRequest } from "../lib/pet-model";
 import { projectPetRecords } from "../lib/pet-actions";
-import { actualSegmentsForDate,todoExecutionTotals } from "../lib/planner-actual";
+import { actualSegmentsForDate,separateActualSegmentsForDate,todoExecutionTotals } from "../lib/planner-actual";
 import { buildRoutineEvidence } from "../lib/routine-evidence";
 import { calendarRows } from "../lib/planner-grid";
 import { toggleTodo } from "../lib/planner-todos";
@@ -60,4 +60,16 @@ test("여러 세션이 동일한 To-do 예상 시간을 중복 합산하지 않�
  const before=app();before.planner!.todos![0].estimate=60;
  const first=applyJournalCommand(null,before,request(),now),second=applyJournalCommand(null,first.app,request("11:00","11:30"),now),e=buildRoutineEvidence(second.app,date,now);
  assert.equal(e.summary.comparedPlannedMinutes,60);assert.equal(e.summary.actualMinutes,60);assert.equal(e.summary.ratio,1);
+});
+
+
+test("예정대로 수행한 블록은 확인 배지로 합치되 이동·부분·독립 기록은 실제 시간에 남긴다",()=>{
+ const before=app();before.planner!.blocks=[plannerBlockSchema.parse({id:"class",title:"수업",category:"study",kind:"once",date,weekdays:[],start:"10:00",end:"10:30",mental:3,physical:2,shade:1,location:"",task:""})];
+ const r=request();if(r.command.action!=="record")throw Error();r.command.record.source={kind:"planner",id:"class",date};delete r.command.record.todoComplete;
+ const saved=applyJournalCommand(null,before,r,now),records=saved.app.activityJournal!.records,original=JSON.stringify(records);
+ assert.equal(actualSegmentsForDate(records,date,saved.app.planner).length,1);assert.equal(separateActualSegmentsForDate(records,date,saved.app.planner!).length,0);
+ const moved=structuredClone(saved.app.planner!);moved.blocks[0].start="11:00";moved.blocks[0].end="11:30";assert.equal(separateActualSegmentsForDate(records,date,moved).length,1);
+ assert.equal(separateActualSegmentsForDate([{...records[0],end:at("10:20")}],date,saved.app.planner!).length,1);
+ assert.equal(separateActualSegmentsForDate([{...records[0],sources:[{kind:"todo",id:"task",date,sessionId:randomUUID()}]}],date,saved.app.planner!).length,1);
+ assert.equal(JSON.stringify(records),original);
 });

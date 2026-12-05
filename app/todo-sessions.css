@@ -3,9 +3,9 @@
 .sp-record-help .field{margin:0;min-width:190px;max-width:300px;flex:1}.sp-record-help .field label{font-size:12px}.sp-record-help select{min-height:40px;font-size:13px}
 .sp-record-help p{font-size:12px;line-height:1.6;flex:1;margin:0}
 .sp-workspace[data-record-mode=true] .sp-day-column{cursor:crosshair}
-.sp-workspace .sp-day-column[data-has-actual=true][data-has-plans=true]>.sp-event,.sp-workspace .sp-day-column[data-has-actual=true][data-has-plans=true]>.sp-overlap-wrap{right:51%!important;left:0!important}
+.sp-workspace .sp-event[data-actual-overlap=true],.sp-workspace .sp-overlap-wrap[data-actual-overlap=true]{right:51%!important;left:0!important}
 .sp-workspace .sp-actual-block{position:absolute;z-index:5;left:calc(var(--actual-lane,0)*100% / var(--actual-lanes,1) + 2px);width:calc(100% / var(--actual-lanes,1) - 4px);border:0;border-left:3px solid var(--block-accent,#6d82b8);background:var(--block-bg,#edf2fc);color:var(--block-text,#334155);border-radius:10px;text-align:left;padding:5px 7px;display:flex;flex-direction:column;gap:3px;overflow:hidden;min-height:0;box-sizing:border-box}
-.sp-workspace .sp-day-column[data-has-plans=true]>.sp-actual-block{left:calc(51% + var(--actual-lane,0)*49% / var(--actual-lanes,1) + 2px);width:calc(49% / var(--actual-lanes,1) - 4px)}
+.sp-workspace .sp-actual-block[data-compares=true]{left:calc(51% + var(--actual-lane,0)*49% / var(--actual-lanes,1) + 2px);width:calc(49% / var(--actual-lanes,1) - 4px)}
 .sp-workspace .sp-actual-block strong{font-size:12px;line-height:1.3;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
 .sp-workspace .sp-actual-block small{font-size:11px;line-height:1.3;color:var(--block-muted,#526172);white-space:nowrap}
 .sp-workspace .sp-actual-block[data-short=true]{padding:0 5px;justify-content:center}
@@ -26,3 +26,12 @@
 .todo-session-dialog[open]{width:min(500px,calc(100vw - 24px));max-width:calc(100vw - 24px)}
 .todo-session-dialog .dialog-head{padding:18px 20px}.todo-session-dialog .dialog-head h2{font-size:20px}.todo-session-dialog .dialog-head p{font-size:12px}.todo-session-dialog .dialog-content{padding:16px 20px}.todo-session-dialog .dialog-fixed-footer{padding:12px 18px}
 @media(max-width:700px){.sp-record-toolbar{padding:0 12px 10px}.sp-record-help{padding:0 12px 12px;display:grid;gap:8px}.sp-record-help .field{max-width:none;min-width:0}.todo-session-form .field input,.todo-session-form .field select{font-size:16px}.todo-session-new{grid-template-columns:minmax(0,1fr) 115px}.todo-session-dialog .dialog-content{padding:13px 16px}.todo-session-dialog .dialog-head{padding:15px 16px}.todo-session-anchor button,.todo-session-presets button,.todo-session-nudges button{min-height:40px}.todo-session-form{gap:11px}.todo-session-dialog .dialog-actions .button{min-height:44px;font-size:12px;padding:8px 11px}}
+
+/* Only simultaneous, distinct plan/actual blocks share a column. Other times use its full width. */
+.sp-workspace .sp-grid.week:has(.sp-actual-block[data-compares=true]){min-width:calc(54px + var(--sp-day-count,7)*320px)}
+.sp-workspace .sp-grid.week:has(.sp-actual-block[data-compares=true]) :is(.sp-grid-head,.sp-grid-body){grid-template-columns:54px repeat(var(--sp-day-count,7),minmax(320px,1fr))}
+.sp-workspace .sp-event:not([data-short=true]) strong,.sp-workspace .sp-actual-block:not([data-short=true]) strong{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;flex-shrink:0}
+.sp-workspace .sp-event[data-short=true] .sp-event-open{padding-top:3px;padding-bottom:3px}
+.sp-workspace .sp-event small,.sp-workspace .sp-actual-block small{max-width:100%;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+
+.sp-workspace .sp-event-reflected{pointer-events:auto;cursor:pointer}
