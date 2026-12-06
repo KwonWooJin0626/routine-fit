@@ -5,7 +5,7 @@ import { useEffect,useRef,useState,type ReactNode } from "react";
 import { CalendarDays,ChevronLeft,ChevronRight,Plus,GripVertical,MapPin,Brain,Activity,ArrowRight,Repeat2,Clock3,Trash2,Check,Link2,Palette,Folder,HelpCircle,X } from "lucide-react";
 import { type AppState,type Schedule,localDate,toMinutes,toTime } from "@/lib/model";
 import { emptyPlanner,plannerBlockSchema,plannerSchema,plannerCategories,type Planner,type PlannerBlock,type PlannerTemplate,type PlannerTodo } from "@/lib/planner-model";
-import { addDate,weekday,mondayOf,weekdayNames,blocksForDate,occurrencesInWindow,durationOf,validatePlanner,validatePlannerErrors,scheduleContext } from "@/lib/planner";
+import { addDate,weekday,mondayOf,weekdayNames,occursOn,blocksForDate,occurrencesInWindow,durationOf,validatePlanner,validatePlannerErrors,scheduleContext } from "@/lib/planner";
 import { effectLabels,type EffectType,type PetExecution } from "@/lib/pet-model";
 import { blockEffect } from "@/lib/pet-guidance";
 import { initialCheckin } from "@/lib/model";
@@ -39,6 +39,9 @@ import { useActualRange } from "./use-actual-range";
 import type { TodoExecutionDraft } from "./todo-execution-dialog";
 import { PlannerEditorSurface } from "./planner-editor-surface";
 import { PlannerTimeChangeDialog } from "./planner-time-change-dialog";
+import {FirstScheduleEditor} from "./first-schedule-editor";
+import {FirstScheduleGuide} from "./first-schedule-guide";
+import {newFirstScheduleDraft,firstScheduleDate,firstScheduleOccurrence,firstScheduleEnded,type FirstScheduleDraft} from "@/lib/first-schedule";
 
 export type PlannerMark="done"|"partial"|"skipped"|"clear"|"edit";
 type Seed={todo?:PlannerTodo;ranges?:PlacementRange[];date:string;start:string;end:string;category?:PlannerBlock["category"];template?:PlannerTemplate;block?:PlannerBlock};
@@ -46,8 +49,12 @@ const plannerViews={month:"월간",week:"주간",day:"하루"} as const;
 type PlannerView=keyof typeof plannerViews;
 const dateTitle=(date:string)=>new Intl.DateTimeFormat("ko-KR",{month:"long",day:"numeric",weekday:"long",timeZone:"UTC"}).format(new Date(`${date}T12:00Z`));
 
-export function ScheduleWorkspace({onActualRange,onQuickTodo,onEditActual,state,executionRecords,busy,onSave,onGenerate,onSettings,onRecord,onRecordTodo,onTodoChecked,recommendationMemory,dialogOpen=false,initialDate,onChecks}:{onActualRange?:(draft:TodoExecutionDraft)=>void;onQuickTodo?:(date:string)=>void;onEditActual?:(record:PetExecution)=>void;state:AppState;executionRecords?:PetExecution[];initialDate?:string;onChecks?:(date:string)=>void;dialogOpen?:boolean;nutritionGuide?:(date:string)=>ReactNode;recommendationMemory?:RecommendationMemory;busy:boolean;onTodoChecked?:()=>void;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord?:(b:PlannerBlock,date:string,status:PlannerMark)=>Promise<void>;onSave:(p:Planner,change?:PlannerChange)=>Promise<void>;onGenerate:()=>void;onSettings:()=>void}){
+export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGuideOpened,onPet,onActualRange,onQuickTodo,onEditActual,state,executionRecords,busy,onSave,onGenerate,onSettings,onRecord,onRecordTodo,onTodoChecked,recommendationMemory,dialogOpen=false,initialDate,onChecks}:{firstDraft?:FirstScheduleDraft|null;onFirstDraft?:(d:FirstScheduleDraft|null)=>void;startGuide?:boolean;onGuideOpened?:()=>void;onPet?:()=>void;onActualRange?:(draft:TodoExecutionDraft)=>void;onQuickTodo?:(date:string)=>void;onEditActual?:(record:PetExecution)=>void;state:AppState;executionRecords?:PetExecution[];initialDate?:string;onChecks?:(date:string)=>void;dialogOpen?:boolean;nutritionGuide?:(date:string)=>ReactNode;recommendationMemory?:RecommendationMemory;busy:boolean;onTodoChecked?:()=>void;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord?:(b:PlannerBlock,date:string,status:PlannerMark)=>Promise<void>;onSave:(p:Planner,change?:PlannerChange)=>Promise<void>;onGenerate:()=>void;onSettings:()=>void}){
   const planner=state.planner??emptyPlanner(),today=localDate(),now=useVisibleMinute();
+  const [localFirstDraft,setLocalFirstDraft]=useState<FirstScheduleDraft|null>(null),[firstOpen,setFirstOpen]=useState(false),[manualGuide,setManualGuide]=useState(false),[highlightId,setHighlightId]=useState<string|null>(null);
+  const draft=firstDraft??localFirstDraft,setFirstDraft=onFirstDraft??setLocalFirstDraft,gettingStarted=planner.gettingStarted;
+  useEffect(()=>{if(startGuide){setManualGuide(true);onGuideOpened?.();}},[startGuide,onGuideOpened]);
+  useEffect(()=>{if(!highlightId)return;const timer=setTimeout(()=>setHighlightId(null),8000);return()=>clearTimeout(timer);},[highlightId]);
   const minute=now?(now.getUTCHours()*60+now.getUTCMinutes()+540)%1440:null;
   const [fullTime,setFullTime]=useState(false);
   const [recordMode,setRecordMode]=useState(false),[recordTodo,setRecordTodo]=useState("");
@@ -78,7 +85,7 @@ export function ScheduleWorkspace({onActualRange,onQuickTodo,onEditActual,state,
   const [selected,setSelected]=useState(initialDate??today),[mode,setMode]=useState<PlannerView>("month"),[filter,setFilter]=useState("all");
   const [todoEditor,setTodoEditor]=useState<{todo:PlannerTodo;date:string;quick?:boolean}|null>(null);
   useEffect(()=>{try{const saved=localStorage.getItem("routine-fit-plan-view");if(saved==="month"||saved==="week"||saved==="day")setMode(saved);else if(window.matchMedia("(max-width:700px)").matches)setMode("month");}catch{/* Browser storage is optional. */}},[]);
-  const chooseMode=(value:PlannerView)=>{if(seed&&(busy||!discardDraft()))return;setSeed(null);draftDirty.current=false;setMode(value);if(value==="month")setRecordMode(false);setMobilePanel("calendar");setEditorOpen(value!=="month");try{localStorage.setItem("routine-fit-plan-view",value);}catch{/* Browser storage is optional. */}};
+  const chooseMode=(value:PlannerView)=>{if(firstOpen)return;if(seed&&(busy||!discardDraft()))return;setSeed(null);draftDirty.current=false;setMode(value);if(value==="month")setRecordMode(false);setMobilePanel("calendar");setEditorOpen(value!=="month");try{localStorage.setItem("routine-fit-plan-view",value);}catch{/* Browser storage is optional. */}};
   const [seed,setSeed]=useState<Seed|null>(null),[notice,setNotice]=useState(""),[undo,setUndo]=useState<{planner:Planner;plans?:Day[]}|null>(null);
   const [removal,setRemoval]=useState<RemovalTarget|null>(null);
   const [editing,setEditing]=useState<RemovalTarget|null>(null);
@@ -193,13 +200,35 @@ export function ScheduleWorkspace({onActualRange,onQuickTodo,onEditActual,state,
     window.addEventListener("pointerup",finish);window.addEventListener("pointercancel",cancel);window.addEventListener("keydown",escape);
     return()=>{window.removeEventListener("pointerup",finish);window.removeEventListener("pointercancel",cancel);window.removeEventListener("keydown",escape);};
   },[planner,busy,compact,placement,selected]);
+  const startFirst=()=>{
+    if(busy||timeSaving||(seed&&!discardDraft()))return;
+    setSeed(null);setPlacement(null);timeDrag.cancel();setTimeEditing(false);setDrawerOpen(false);setRecordMode(false);setNotice("");
+    if(!draft)setFirstDraft(newFirstScheduleDraft(selected));setFirstOpen(true);
+  };
+  const firstBlock=gettingStarted?.status==="registered"?planner.blocks.find(b=>b.id===gettingStarted.blockId):undefined;
+  const firstOccurrence=firstBlock&&gettingStarted?.status==="registered"?(occursOn(firstBlock,gettingStarted.date)?gettingStarted.date:firstScheduleOccurrence(firstBlock)):undefined;
+  const firstDate=firstOccurrence??selected;
+  const firstExecution=firstBlock&&actualRecords.some(r=>!r.cancelled&&r.sources.some(source=>source.kind==="planner"&&source.id===firstBlock.id&&source.date===firstDate));
+  const guidePhase=manualGuide||gettingStarted?.status==="active"?"welcome":firstExecution?"executed":"saved";
+  const guideVisible=!firstOpen&&!seed&&!placement&&(manualGuide||gettingStarted?.status==="active"||(gettingStarted?.status==="registered"&&!gettingStarted.dismissed&&!!firstBlock&&!!firstOccurrence));
+  const deferGuide=()=>{setManualGuide(false);if(gettingStarted?.status==="active")void commit({...planner,gettingStarted:{status:"deferred"}}).catch(e=>setNotice((e as Error).message));};
+  const finishGuide=()=>{setManualGuide(false);if(gettingStarted?.status==="registered")void commit({...planner,gettingStarted:{...gettingStarted,dismissed:true}}).catch(e=>setNotice((e as Error).message));};
+  const saveFirst=async(block:PlannerBlock)=>{
+    const next=changePlannerBlock(planner,block,{date:block.date,scope:"all",groupId:block.id,keep:false},()=>crypto.randomUUID());
+    await commit(next);setUndo({planner});const displayDate=firstScheduleDate(block);setSelected(displayDate);setMode(desktopPanel?"week":"day");setEditorOpen(true);setFullTime(false);if(weekday(displayDate)===0||weekday(displayDate)===6)setWeekdaysOnly(false);
+    setFirstOpen(false);setFirstDraft(null);setManualGuide(false);setHighlightId(block.id);
+  };
+  useEffect(()=>{if(!highlightId)return;const raf=requestAnimationFrame(()=>{const block=Array.from(workspace.current?.querySelectorAll<HTMLElement>(".sp-event[data-block-id]")??[]).find(node=>node.dataset.blockId===highlightId);if(block&&scroller.current){scroller.current.scrollTop=Math.max(0,parseFloat(block.style.top)-70);const rect=block.getBoundingClientRect();if(rect.top<70||rect.bottom>window.innerHeight-80)block.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});block.querySelector<HTMLButtonElement>(".sp-event-open")?.focus({preventScroll:true});}});return()=>cancelAnimationFrame(raf);},[highlightId,mode,selected]);
+  const firstEditor=firstOpen&&draft?<FirstScheduleEditor draft={draft} onDraft={setFirstDraft} inline={desktopPanel} busy={busy} onClose={()=>setFirstOpen(false)} onSave={saveFirst}/>:null;
   const blockEditor=seed?<BlockEditor key={`${seed.block?.id??"new"}:${seed.date}:${seed.start}`} inline={desktopPanel} onDirtyChange={dirty=>{draftDirty.current=dirty;}} categoryColors={planner.categoryColors} todos={planner.todos??[]} previewWarnings={(b,scope,ranges)=>{try{const next=blockChange(b,scope,false,ranges);const affected=new Set(next.blocks.filter(x=>!planner.blocks.some(old=>old.id===x.id)||scope==="all"&&x.id===seed.block?.id).map(x=>x.id));return validatePlanner(next,affected);}catch{return [];}}} seed={seed} busy={busy} error={notice} onClose={()=>{if(!busy&&discardDraft()){draftDirty.current=false;setSeed(null);}}} onSave={saveBlock} onRemove={remove} onEditAll={b=>{setEditing({kind:"block",item:b,date:seed.date});setSeed(null);}}/>:null;
-  return <div className="sp-workspace" data-view={mode} data-record-mode={recordMode} ref={workspace} onClickCapture={e=>{if(suppressActualClick()&&(e.target as HTMLElement).closest(".sp-day-column")){e.preventDefault();e.stopPropagation();}}}>
-    <div className="workspace-purpose"><span>일정과 To-do를 만들고, 원하는 시간에 배치해요.</span>{onChecks&&<button className="text-link" onClick={()=>onChecks(selected)}>이 날짜 실천 체크로 이동 <ArrowRight size={14}/></button>}</div>
+  return <div className="sp-workspace" data-first-guide={guideVisible?guidePhase:undefined} data-view={mode} data-record-mode={recordMode} ref={workspace} onClickCapture={e=>{if(suppressActualClick()&&(e.target as HTMLElement).closest(".sp-day-column")){e.preventDefault();e.stopPropagation();}}}>
+    <div className="workspace-purpose"><span>일정과 To-do를 만들고, 원하는 시간에 배치해요.</span><button type="button" className="text-link" disabled={busy||firstOpen||dialogOpen} onClick={startFirst}>일정 등록하기</button>{onChecks&&<button className="text-link" onClick={()=>onChecks(selected)}>이 날짜 실천 체크로 이동 <ArrowRight size={14}/></button>}</div>
+    {guideVisible&&<FirstScheduleGuide phase={guidePhase} resuming={!!draft} title={firstBlock?.title} canCheck={!!firstBlock&&firstScheduleEnded(firstBlock,firstDate,now??new Date())} busy={busy} onStart={startFirst} onLater={deferGuide} onDone={finishGuide} onChecks={()=>onChecks?.(firstDate)} onPet={onPet}/>}
+    {!guideVisible&&!firstOpen&&gettingStarted?.status==="deferred"&&<button className="text-link first-schedule-resume" type="button" disabled={busy} onClick={()=>draft?startFirst():setManualGuide(true)}>{draft?"첫 일정 이어서 작성":"첫 일정 안내 다시 보기"}</button>}
     <div className="sp-view-switch sp-main-view" role="group" aria-label="계획표 보기">
-      {(Object.keys(plannerViews) as PlannerView[]).map(view=><button type="button" key={view} disabled={!!placement} aria-pressed={mode===view} onClick={()=>chooseMode(view)}>{plannerViews[view]}</button>)}
+      {(Object.keys(plannerViews) as PlannerView[]).map(view=><button type="button" key={view} disabled={!!placement||firstOpen} aria-pressed={mode===view} onClick={()=>chooseMode(view)}>{plannerViews[view]}</button>)}
     </div>
-    <div className="sp-split" data-side-panel={desktopPanel&&(drawerOpen||!!seed)} data-mobile-library={!desktopPanel&&drawerOpen&&!seed}><div className="sp-planning-canvas">
+    <div className="sp-split" data-side-panel={desktopPanel&&(drawerOpen||!!seed||firstOpen)} data-mobile-library={!desktopPanel&&drawerOpen&&!seed}><div className="sp-planning-canvas" inert={firstOpen||undefined}>
     {mode==="month"&&<PlannerMonthView executionRecords={actualRecords} onEditActual={onEditActual} planner={planner} selected={selected} today={today} busy={busy} onSelect={setSelected} onDay={()=>chooseMode("day")}
       onAdd={addMonthTodo} onEditTodo={(todo,date)=>setTodoEditor({todo,date})}
       onToggleTodo={completeTodo} onEditBlock={openBlock}/>}
@@ -225,13 +254,13 @@ export function ScheduleWorkspace({onActualRange,onQuickTodo,onEditActual,state,
             {compact?gridRows.filter(r=>r.kind==="slot").map(r=><div key={r.from} className="sp-compact-slot" style={{top:r.top,height:r.height}} aria-hidden="true"/>):Array.from({length:48},(_,i)=><button key={i} tabIndex={-1} className="sp-slot" aria-label={`${date} ${toTime(i*30)} 블록 추가`} onClick={()=>{if(recordMode){onActualRange?.({date,start:toTime(i*30),end:toTime((i+1)*30),todoId:recordTodo||undefined});return;}if(didDrag.current){didDrag.current=false;return;}selectRange({date,start:toTime(i*30),end:toTime((i+1)*30)});}}/>)}
             {placement?.ranges.filter(r=>r.date===date).map((r,i)=>{const from=toMinutes(r.start),duration=(toMinutes(r.end)-from+1440)%1440;return <div key={i} className="sp-selected-range" style={{top:from*.8,height:Math.min(duration,1440-from)*.8}}>{r.start}–{r.end}<small>선택됨</small></div>;})}
             {selection?.date===date&&<div className="sp-selection" style={{top:Math.min(selection.start,selection.end)*24,height:(Math.abs(selection.end-selection.start)+1)*24}}>{toTime(Math.min(selection.start,selection.end)*30)}–{toTime((Math.max(selection.start,selection.end)+1)*30)}</div>}
-            <PlannerCalendarBlocks executionRecords={executionRecords??state.activityJournal?.records} key={date} planner={planner} date={date} today={today} rows={gridRows} busy={busy||timeSaving} selecting={!!placement} onEdit={openBlock} onMark={(b,d,status)=>void mark(b,d,status)} onCompleteTodo={completeTodo}
+            <PlannerCalendarBlocks executionRecords={executionRecords??state.activityJournal?.records} key={date} planner={planner} date={date} today={today} rows={gridRows} busy={busy||timeSaving} selecting={!!placement} onEdit={openBlock} highlightId={highlightId??undefined} onMark={(b,d,status)=>void mark(b,d,status)} onCompleteTodo={completeTodo}
               timeControls={{selected:timeDrag.selected,dragging:!!timeDrag.preview,onStart:timeDrag.start,onSelect:timeDrag.select,consumeClick:timeDrag.consumeClick}}/>
             <PlannerActualBlocks records={actualRecords} planner={planner} date={date} rows={gridRows} busy={busy} onEdit={onEditActual}/>
             {timeDrag.preview?.targetDate===date&&<div className="sp-time-drag-ghost" aria-hidden="true" style={{top:toMinutes(timeDrag.preview.start)*.8,height:timeDrag.preview.minutes*.8}}><b>{planner.blocks.find(b=>b.id===timeDrag.preview?.blockId)?.title}</b><span>{date} · {timeDrag.preview.start}–{timeDrag.preview.end==="00:00"?"24:00":timeDrag.preview.end}</span><small>{timeDrag.preview.minutes}분</small></div>}
 
           </div>)}{compact&&gaps.map(r=><div key={r.from} className="sp-time-gap" style={{top:r.top,height:r.height}}><span>{axisTime(r.from)}–{axisTime(r.until)} · 빈 시간 생략</span></div>)}</div>
-        </div>{emptyWeek&&<div className="sp-compact-empty"><CalendarDays size={24}/><b>이번 주에 등록된 일정이 없어요.</b><p>일정을 추가하면 필요한 시간대만 모아서 보여드려요.</p><button className="button secondary" onClick={()=>setFullTime(true)}>전체 시간에서 일정 등록하기</button></div>}</div>
+        </div>{emptyWeek&&<div className="sp-compact-empty"><CalendarDays size={24}/><b>이번 주에 등록된 일정이 없어요.</b><p>일정을 추가하면 필요한 시간대만 모아서 보여드려요.</p><button className="button secondary" onClick={startFirst}>전체 시간에서 일정 등록하기</button></div>}</div>
         <footer className="sp-calendar-foot"><span>색상은 카테고리 · ✓ 실천 블록은 실제 수행 시간</span><span><Repeat2 size={13}/>매주 반복 · 날짜별 일정 함께 표시</span></footer>
       </section>
 
@@ -252,9 +281,9 @@ export function ScheduleWorkspace({onActualRange,onQuickTodo,onEditActual,state,
       <div className="sp-library" aria-label="카테고리별 블록 보관함"><div className="sp-library-head"><span className="eyebrow">YOUR BLOCK LIBRARY</span><div className="sp-library-title"><h3>꺼내 쓰는 블록</h3><div className="sp-library-help" data-open={libraryHelp}><button type="button" aria-label="블록 사용 방법" aria-expanded={libraryHelp} aria-describedby="sp-library-instructions" onClick={()=>setLibraryHelp(v=>!v)} onKeyDown={e=>{if(e.key==="Escape")setLibraryHelp(false);}}><HelpCircle size={17}/></button><p id="sp-library-instructions" role="tooltip">카테고리 + 또는 블록 제목을 누른 뒤 시간표에서 요일별 시간을 선택하세요. 화살표는 상세 정보, ‘수정’은 연결된 모든 일정에 반영돼요.</p></div></div></div><Select label="블록 카테고리" value={filter} options={{all:"모든 카테고리",...plannerCategories}} onChange={setFilter}/>
         {(Object.keys(plannerCategories) as PlannerBlock["category"][]).filter(k=>filter==="all"||filter===k).map(category=><details key={category} className="sp-library-group sp-drawer" style={swatch(category,1,planner.categoryColors)}><summary><Folder size={17}/><span>{plannerCategories[category]}</span><small>{planner.templates.filter(t=>t.category===category).length}개</small></summary><div className="sp-drawer-body"><h4><span>블록 추가</span><button className="icon-button" disabled={busy||!!placement} aria-label={`${plannerCategories[category]} 새 블록`} onClick={()=>beginPlacement(category)}><Plus size={15}/></button></h4>{planner.templates.filter(t=>t.category===category).map(t=><PlannerLibraryBlock key={t.id} template={t} style={swatch(t.category,t.shade,planner.categoryColors)} busy={busy||!!placement} active={placement?.template?.id===t.id} onPlace={()=>beginPlacement(category,t)} onDrag={setDragTemplate} onEdit={()=>{setNotice("");setEditing({kind:"template",item:t,date:selected});}} onRemove={()=>{setNotice("");setRemoval({kind:"template",item:t,date:selected});}}/>)}{!planner.templates.some(t=>t.category===category)&&<button className="sp-empty-category" disabled={busy||!!placement} onClick={()=>beginPlacement(category)}>+ 첫 블록 만들기</button>}</div></details>)}
       </div></>}</aside>)}
-    {desktopPanel&&blockEditor}
+    {desktopPanel&&(firstEditor??blockEditor)}
     </div>
-    {!desktopPanel&&blockEditor}
+    {!desktopPanel&&(firstEditor??blockEditor)}
     {overlapMemo&&<OverlapDialog executionRecords={executionRecords??state.activityJournal?.records} segment={calendarSegments(planner,overlapMemo.date).find(s=>s.from===overlapMemo.segment.from&&s.until===overlapMemo.segment.until)??overlapMemo.segment} date={overlapMemo.date} today={today} planner={planner} busy={busy} onClose={()=>setOverlapMemo(null)} onEdit={(b,d)=>{setOverlapMemo(null);openBlock(b,d);}} onMark={(b,d,status)=>{setOverlapMemo(null);void mark(b,d,status);}} onCompleteTodo={completeTodo}/>}
     {showColors&&<PlannerCategoryColors planner={planner} busy={busy} onClose={()=>setShowColors(false)} onSave={async colors=>{await commit({...planner,categoryColors:colors});setUndo({planner});}}/>}
     {previewDate&&<RoutinePreviewDialog key={previewDate} recommendationMemory={recommendationMemory} state={state} date={previewDate} today={today} onClose={()=>setPreviewDate(null)}/>}

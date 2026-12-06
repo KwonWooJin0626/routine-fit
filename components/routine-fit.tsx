@@ -33,6 +33,7 @@ import { MorningInsights } from "./morning-insights";
 import { captureMorning,withMorning } from "@/lib/morning-insights";
 import { PetEffortPanel } from "./pet-effort-panel";
 import { FirstStepsGuide } from "./first-steps-guide";
+import {firstSchedulePlanner,registerFirstSchedule,type FirstScheduleDraft} from "@/lib/first-schedule";
 import { ExecutionState } from "./execution-state";
 import { petCompletionMessage } from "@/lib/pet-effort";
 import { executionMinutes } from "@/lib/pet-execution";
@@ -114,6 +115,9 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   const [checkDate,setCheckDate]=useState(localDate());
   const [checkFilter,setCheckFilter]=useState<CheckFilter>("all");
   const [planDate,setPlanDate]=useState(localDate());
+  const [firstScheduleDraft,setFirstScheduleDraft]=useState<FirstScheduleDraft|null>(null),[startScheduleGuide,setStartScheduleGuide]=useState(false);
+  const stateReady=state!==null;
+  useEffect(()=>{setFirstScheduleDraft(null);setStartScheduleGuide(false);},[user?.email,demo,stateReady]);
   const [careNutrition,setCareNutrition]=useState<"doses"|"info"|null>(null);
   const [quickCheck,setQuickCheck]=useState<{kind:"routine"|"planner";id:string;date:string;title:string;previous?:"done"|"partial"|"skipped"}|null>(null);
   const [checkReaction,setCheckReaction]=useState<string>();
@@ -171,12 +175,12 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   const showChecks=(date=today,filter:CheckFilter="all")=>{setCheckDate(date);setCheckFilter(filter);go("today");};
   const manualActivity=()=>{if(checkDate>today)return;setExecution({source:{kind:"manual",id:crypto.randomUUID(),date:checkDate},title:"직접 기록한 활동",type:"growth",minutes:10,...(checkDate!==today?{end:new Date(`${checkDate}T18:00:00+09:00`).toISOString()}:{})});};
   function endDemo(){setTodoDraft(null);setExecutionNotice(null);setQuickCheck(null);setDraft(undefined);setDemo(false);setState(null);setAccountMenu(null);setMobile(false);setModal(null);setRemoved(null);setEditing(undefined);if(user)void load();}
-  function beginDemo() {setTodoDraft(null);
+  function beginDemo() {setTodoDraft(null);setFirstScheduleDraft(null);setStartScheduleGuide(false);
     setExecutionNotice(null);setQuickCheck(null);
     pet.clear();supplements.clear();recommendations.clear();setExecution(null);setQuickCheck(null);setCheckReaction(undefined);setCareNutrition(null);
     setAccountMenu(null);setRemoved(null);setEditing(undefined);
     const answers:Answers = {...defaultAnswers,basic:{...emptyBasicProfile(),sleepRange:"5-7",exerciseRange:"under60",sittingRange:"over8"},name:"지우",sleepHours:6.5,vegetables:3,fish:1,dairy:2,stress:4,caffeineTime:"16:00",scheduleShiftHours:1,fruitVegGrams:250,legumeDays:2,wholegrainDays:3,processedMeatDays:1,moderateWeeklyMinutes:40,vigorousWeeklyMinutes:0,strengthAllGroups:"no"};
-    const next:AppState={version:1,consentAt:new Date().toISOString(),consentVersion:"2026-10-growth-v1",answers,schedule:{...defaultSchedule},inbody:[],days:[buildDay(answers,initialCheckin(answers),"core",defaultSchedule,[],undefined,today,true,{memory:emptyRecommendationMemory()})]};
+    const next:AppState={version:1,consentAt:new Date().toISOString(),consentVersion:"2026-10-growth-v1",answers,schedule:{...defaultSchedule},inbody:[],planner:firstSchedulePlanner(),days:[buildDay(answers,initialCheckin(answers),"core",defaultSchedule,[],undefined,today,true,{memory:emptyRecommendationMemory()})]};
     setDraft(undefined);setDemo(true);setState(next);setView("today");setRevision(0);
   }
   async function makeDay(answers:Answers, checkin:Checkin, mode:"core"|"full", schedule:Schedule, history:Day[], inbody?:Inbody, refresh=true,planner=state?.planner):Promise<Day> {
@@ -187,6 +191,7 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
     if(!state||saving.current)throw new Error("저장이 끝난 뒤 다시 시도해주세요.");
     saving.current=true;setBusy(true);setError("");
     try{
+      planner=registerFirstSchedule(state.planner,planner);
       const oldEvents=scheduleForDate(state.schedule,state.planner,today).events;
       const newEvents=scheduleForDate(state.schedule,planner,today).events;
       const c=day?.checkin??initialCheckin(state.answers);
@@ -221,8 +226,8 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
     answers={...answers,activities:answers.activities??state?.answers.activities};
     const s=state?.schedule??{...defaultSchedule,wake:answers.wake,bed:answers.bed};
     const d=start==="planner"?undefined:await makeDay(answers,initialCheckin(answers),"core",s,state?.days??[],state?.inbody.at(-1));
-    const next:AppState={...state,version:1,consentAt:new Date().toISOString(),consentVersion:"2026-10-growth-v1",answers,schedule:s,planner:state?.planner,nutrition:state?.nutrition,growth:state?.growth,inbody:state?.inbody??[],days:d?[...(state?.days??[]).filter(x=>x.date!==today),d].slice(-90):state?.days??[]};
-    await persist(next);setDraft(undefined);setModal(!state?"info":null);setCheckDate(today);setView(start==="planner"?"planner":"today");setToast(start==="planner"?"계획표부터 시작해요. 일정과 To-do를 담고 실제 수행을 확인하며 함께 성장해요.":"기초 정보로 작은 루틴을 준비했어요. 계획표를 작성하면 일정 분석과 루틴 조정이 시작돼요.");
+    const next:AppState={...state,version:1,consentAt:new Date().toISOString(),consentVersion:"2026-10-growth-v1",answers,schedule:s,planner:state?.planner??(!state?firstSchedulePlanner():undefined),nutrition:state?.nutrition,growth:state?.growth,inbody:state?.inbody??[],days:d?[...(state?.days??[]).filter(x=>x.date!==today),d].slice(-90):state?.days??[]};
+    await persist(next);setDraft(undefined);setModal(null);setCheckDate(today);setView(start==="planner"?"planner":"today");setToast(start==="planner"?"계획표부터 시작해요. 일정과 To-do를 담고 실제 수행을 확인하며 함께 성장해요.":"기초 정보로 작은 루틴을 준비했어요. 계획표를 작성하면 일정 분석과 루틴 조정이 시작돼요.");
   });}
   function generate(checkin:Checkin,mode:"core"|"full",schedule=state!.schedule,refresh=true,saveMorning=false) {void perform(async()=>{
     if(!state)return;
@@ -398,7 +403,7 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
         <FeaturePanel title="다른 루틴 찾아보기" caption="마음에 드는 활동을 오늘에 담기" emoji="🧩" unavailable={!!modal||!!execution||!!registerIngredient}>        {day&&<RoutineBuilder onRecommendationEvent={recommendations.track} nutrition={state.nutrition} answers={state.answers} day={day} inbody={state.inbody.at(-1)} busy={busy} onAdd={addRoutine}/>}</FeaturePanel></>}
         <FeaturePanel title="시작·마무리 글귀" caption="하루의 시작과 끝에 읽는 한 문장" emoji="🌅" unavailable={!!modal||!!execution||!!registerIngredient}><DailyWords key={checkDate} date={checkDate} growth={state.growth} busy={busy} onSave={saveGrowth}/></FeaturePanel>
       </>}
-      {view==="planner"&&<ScheduleWorkspace onActualRange={range=>setTodoDraft(range)} onQuickTodo={date=>setTodoDraft({date,quick:true})} onEditActual={editExecution} executionRecords={activityDoc.records} initialDate={planDate} onChecks={date=>showChecks(date)} dialogOpen={!!modal||!!execution||!!todoDraft||!!registerIngredient} recommendationMemory={recommendations.memory} state={state} busy={busy} onRecord={plannerExecution} onTodoChecked={()=>setCheckReaction(crypto.randomUUID())} onRecordTodo={todoExecution} onSave={savePlanner} onGenerate={()=>generate(day?.checkin??initialCheckin(a!),"core",state.schedule,true)} onSettings={()=>open("schedule")}/>}
+      {view==="planner"&&<ScheduleWorkspace firstDraft={firstScheduleDraft} onFirstDraft={setFirstScheduleDraft} startGuide={startScheduleGuide} onGuideOpened={()=>setStartScheduleGuide(false)} onPet={()=>go("dog")} onActualRange={range=>setTodoDraft(range)} onQuickTodo={date=>setTodoDraft({date,quick:true})} onEditActual={editExecution} executionRecords={activityDoc.records} initialDate={planDate} onChecks={date=>showChecks(date)} dialogOpen={!!modal||!!execution||!!todoDraft||!!registerIngredient} recommendationMemory={recommendations.memory} state={state} busy={busy} onRecord={plannerExecution} onTodoChecked={()=>setCheckReaction(crypto.randomUUID())} onRecordTodo={todoExecution} onSave={savePlanner} onGenerate={()=>generate(day?.checkin??initialCheckin(a!),"core",state.schedule,true)} onSettings={()=>open("schedule")}/>}
       {view==="analysis"&&<><GrowthAnalysis onBasic={()=>open("onboard")} onProposal={async block=>savePlanner({...state.planner??emptyPlanner(),blocks:[...(state.planner?.blocks??[]),block]})} date={growthDate} onDate={setGrowthDate} unavailable={!!modal} state={state} pet={pet.result?.document} loading={pet.loading} error={pet.error} onPlan={()=>go("planner")} onRefine={()=>open("refine")}/>{a!.basic?.origin==="legacy"&&<details className="panel"><summary>기존 상세 건강 설문 분석 보기</summary><LifestyleAnalysis answers={{...a!,basic:undefined}} onEdit={()=>open("onboard")}/></details>}</>}
       {view==="sleep"&&<SleepWorkspace initialRecords={demo?pet.sleepRecords:undefined} demo={demo} initialBed={state.schedule.bed} initialWake={state.schedule.wake} onPetRecord={sleepExecution} onRecordsChange={pet.updateSleep}/> }
       {view==="supplements"&&<><div className="space-tabs" role="group" aria-label="영양 메뉴"><button aria-pressed={(careNutrition??(supplements.journal.products.some(p=>p.active)?"doses":"info"))==="doses"} onClick={()=>setCareNutrition("doses")}>제품·시간 설정</button><button aria-pressed={(careNutrition??(supplements.journal.products.some(p=>p.active)?"doses":"info"))==="info"} onClick={()=>setCareNutrition("info")}>일정 기반 정보</button></div>{(careNutrition??(supplements.journal.products.some(p=>p.active)?"doses":"info"))==="doses"?<SupplementManager settingsOnly onChecks={()=>showChecks(today,"care")} store={supplements} app={state}/>:<><ScheduleNutrition state={state} date={nutritionTarget?.date??today} busy={busy} onSave={saveNutrition} onRegister={setRegisterIngredient} onPlan={()=>go("planner")} onInspect={ingredient=>setNutritionTarget({date:nutritionTarget?.date??today,ingredient})}/><details className="panel space-secondary" open={!!nutritionTarget?.ingredient}><summary>일정 추천·식품·성분·iHerb 제품 보기</summary><div className="nutrition-return"><button className="button secondary" onClick={()=>go("today")}>실천 체크로 가기<ArrowRight size={15}/></button><button className="text-link" onClick={()=>open("checkin")}>오늘 컨디션 수정</button></div><NutritionGuide hideSchedule onRegister={setRegisterIngredient} key={`${demo?"demo":"account"}-nutrition-${nutritionTarget?.date??today}-${nutritionTarget?.ingredient??"overview"}`} state={state} busy={busy} onSave={saveNutrition} onEdit={()=>open("safety")} onPlan={()=>go("planner")} initialDate={nutritionTarget?.date} initialIngredient={nutritionTarget?.ingredient}/></details></>}</>}
@@ -448,7 +453,7 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
     {modal==="schedule"&&<ScheduleForm initial={state.schedule} busy={busy} error={error} onSubmit={s=>generate(day?.checkin??initialCheckin(a!),"full",s,false)} onClose={close}/>}
     {modal==="inbody"&&<InbodyForm demo={demo} busy={busy} error={error} onSubmit={addInbody} onClose={close}/>}
     {modal==="delete"&&<ResetDataDialog demo={demo} busy={busy} error={error} onClose={close} onExport={()=>void exportData()} onConfirm={resetData}/>}
-    {modal==="info"&&<Dialog title="일정에서 시작하는 첫 실천" subtitle="일정 정리 → 실천 확인 → 강아지와 성장" onClose={close}><FirstStepsGuide onPlan={()=>{close();go("planner");}} onChecks={()=>{close();showChecks(today);}} onPet={()=>{close();go("dog");}} onSkip={()=>{close();go("planner");}}/></Dialog>}
+    {modal==="info"&&<Dialog title="일정에서 시작하는 첫 실천" subtitle="일정 정리 → 실천 확인 → 강아지와 성장" onClose={close}><FirstStepsGuide onPlan={()=>{close();setStartScheduleGuide(true);go("planner");}} onChecks={()=>{close();showChecks(today);}} onPet={()=>{close();go("dog");}} onSkip={()=>{close();go("planner");}}/></Dialog>}
   </div></MediaProvider>;
 }
 
