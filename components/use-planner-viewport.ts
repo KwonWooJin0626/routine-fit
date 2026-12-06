@@ -15,7 +15,7 @@ export function usePlannerViewport(scroll:RefObject<HTMLDivElement|null>,workspa
   };
   const schedule=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(measure);};
   const observer=new ResizeObserver(schedule);
-  root.querySelectorAll('.sp-topbar,.sp-toolbar,.sp-record-help,.sp-calendar-foot,.sp-undo,.first-schedule-guide').forEach(el=>observer.observe(el));
+  root.querySelectorAll('.sp-topbar,.sp-toolbar,.sp-calendar-foot,.sp-undo,.first-schedule-guide').forEach(el=>observer.observe(el));
   window.addEventListener('resize',schedule);schedule();
   return()=>{cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',schedule);};
  },[scroll,workspace,context]);
