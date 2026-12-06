@@ -25,14 +25,38 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,dirtLevel=
    try{await Promise.all([poster.decode(),happy.decode(),sizeReference.decode()]);}catch{fail();return;}
    if(disposed)return;
    const cellWidth=Math.floor(img.naturalWidth/6),cellHeight=Math.floor(img.naturalHeight/4);
-   const windows=Array.from({length:24},(_,i)=>[(i%6)*cellWidth,Math.floor(i/6)*cellHeight,cellWidth,cellHeight]);
-   const sampleCanvas=document.createElement("canvas");sampleCanvas.width=cellWidth;sampleCanvas.height=cellHeight;
+   // Generated poses do not stop exactly at grid lines. Include a small gutter
+   // so an outstretched paw stays with its dog rather than the preceding cell.
+   const windows=Array.from({length:24},(_,i)=>{
+    const x=Math.max(0,(i%6)*cellWidth-12),y=Math.max(0,Math.floor(i/6)*cellHeight-12);
+    return [x,y,Math.min(img.naturalWidth,(i%6+1)*cellWidth+12)-x,Math.min(img.naturalHeight,(Math.floor(i/6)+1)*cellHeight+12)-y];
+   });
+   const sampleCanvas=document.createElement("canvas");
    const sample=sampleCanvas.getContext("2d",{willReadFrequently:true});if(!sample){fail();return;}
    const bounds=windows.map(([x,y,w,h])=>{
-    sample.clearRect(0,0,w,h);sample.drawImage(img,x,y,w,h,0,0,w,h);
-    const pixels=sample.getImageData(0,0,w,h).data;let left=w,top=h,right=0,bottom=0;
-    for(let row=0;row<h;row++)for(let col=0;col<w;col++)if(pixels[(row*w+col)*4+3]>128){left=Math.min(left,col);right=Math.max(right,col+1);top=Math.min(top,row);bottom=Math.max(bottom,row+1);}
-    return {left:Math.max(0,left-8),top:Math.max(0,top-8),right:Math.min(w,right+8),bottom:Math.min(h,bottom+8),bodyHeight:bottom-top,bodyBottom:bottom};
+    sampleCanvas.width=w;sampleCanvas.height=h;sample.drawImage(img,x,y,w,h,0,0,w,h);
+    const pixels=sample.getImageData(0,0,w,h).data,seen=new Uint8Array(w*h),queue=new Int32Array(w*h);
+    let largest=0,left=w,top=h,right=0,bottom=0;
+    // Measure the connected body, not every opaque pixel: frame 17 otherwise
+    // includes a sliver of frame 18's paw. Keep soft fur around the body bounds.
+    for(let pixel=0;pixel<w*h;pixel++){
+     if(seen[pixel]||pixels[pixel*4+3]<=128)continue;
+     let head=0,tail=1,l=w,t=h,r=0,b=0;queue[0]=pixel;seen[pixel]=1;
+     while(head<tail){
+      const p=queue[head++],col=p%w,row=Math.floor(p/w);l=Math.min(l,col);r=Math.max(r,col+1);t=Math.min(t,row);b=Math.max(b,row+1);
+      for(const next of [col>0?p-1:-1,col<w-1?p+1:-1,row>0?p-w:-1,row<h-1?p+w:-1]){
+       if(next<0||seen[next]||pixels[next*4+3]<=128)continue;
+       seen[next]=1;queue[tail++]=next;
+      }
+     }
+     if(tail>largest){largest=tail;left=l;top=t;right=r;bottom=b;}
+    }
+    const crop={left:Math.max(0,left-8),top:Math.max(0,top-8),right:Math.min(w,right+8),bottom:Math.min(h,bottom+8)};
+    // A separate surface also prevents interpolation from sampling the atlas's
+    // adjacent pose at a source-rectangle edge.
+    const frame=document.createElement("canvas");frame.width=crop.right-crop.left;frame.height=crop.bottom-crop.top;
+    frame.getContext("2d")!.drawImage(img,x+crop.left,y+crop.top,frame.width,frame.height,0,0,frame.width,frame.height);
+    return {...crop,bodyHeight:bottom-top,bodyBottom:bottom,frame};
    });
    // A lying pose is shorter, not a smaller dog. Always calibrate against idle,
    // then fit every running pose rather than only the atlas's first frame.
@@ -48,7 +72,7 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,dirtLevel=
     const elapsed=now-start,reduced=reducedMotion||media.matches;
     const motion=circleMotion(elapsed,reduced);
     if(motion.done){done.current();return;}
-    const [x,y]=windows[motion.frame],b=bounds[motion.frame],scale=frameScales[motion.frame]*safeFit,width=(b.right-b.left)*scale,height=(b.bottom-b.top)*scale;
+    const b=bounds[motion.frame],scale=frameScales[motion.frame]*safeFit,width=(b.right-b.left)*scale,height=(b.bottom-b.top)*scale;
     ctx.clearRect(0,0,560,560);
     // A fixed camera sees a ground-plane circle as an ellipse. Never rotate the scene.
     const positionY=referenceBottom+(b.bottom-b.bodyBottom)*scale+motion.y-500;
@@ -65,7 +89,7 @@ export function PetSpinAnimation({name,baseState="idle",reducedMotion,dirtLevel=
     shadow.addColorStop(0,"rgba(75,58,47,.13)");shadow.addColorStop(1,"rgba(75,58,47,0)");
     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,55,0,2*Math.PI);ctx.fill();ctx.restore();
     ctx.save();ctx.globalAlpha=1-blend;
-    ctx.drawImage(img,x+b.left,y+b.top,b.right-b.left,b.bottom-b.top,motion.x-width/2,positionY-height-motion.bounce,width,height);ctx.restore();
+    ctx.drawImage(b.frame,motion.x-width/2,positionY-height-motion.bounce,width,height);ctx.restore();
     if(blend>0){ctx.save();ctx.globalAlpha=Math.min(1,blend);ctx.drawImage(elapsed>3150?sizeReference:poster,0,0,560,560);ctx.restore();}
     }
     const dirtBounds=motion.jumpFrame!==null?petPoseBounds(motion.phase==="finish"?baseState:"happy",motion.jumpFrame):blend>.5?petPoseBounds(elapsed>3150?"idle":baseState):{left:motion.x-width/2,top:positionY-height-motion.bounce,right:motion.x+width/2,bottom:positionY-motion.bounce};
