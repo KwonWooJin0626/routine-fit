@@ -231,7 +231,7 @@ export function ScheduleWorkspace({onActualRange,onQuickTodo,onEditActual,state,
             {timeDrag.preview?.targetDate===date&&<div className="sp-time-drag-ghost" aria-hidden="true" style={{top:toMinutes(timeDrag.preview.start)*.8,height:timeDrag.preview.minutes*.8}}><b>{planner.blocks.find(b=>b.id===timeDrag.preview?.blockId)?.title}</b><span>{date} · {timeDrag.preview.start}–{timeDrag.preview.end==="00:00"?"24:00":timeDrag.preview.end}</span><small>{timeDrag.preview.minutes}분</small></div>}
 
           </div>)}{compact&&gaps.map(r=><div key={r.from} className="sp-time-gap" style={{top:r.top,height:r.height}}><span>{axisTime(r.from)}–{axisTime(r.until)} · 빈 시간 생략</span></div>)}</div>
-        </div>{emptyWeek&&<div className="sp-compact-empty"><CalendarDays size={24}/><b>이번 주에 등록된 일정이 없어요.</b><p>일정을 추가하면 필요한 시간대만 모아서 보여드려요.</p><button className="button secondary" onClick={()=>setFullTime(true)}>전체 시간에서 계획 만들기</button></div>}</div>
+        </div>{emptyWeek&&<div className="sp-compact-empty"><CalendarDays size={24}/><b>이번 주에 등록된 일정이 없어요.</b><p>일정을 추가하면 필요한 시간대만 모아서 보여드려요.</p><button className="button secondary" onClick={()=>setFullTime(true)}>전체 시간에서 일정 등록하기</button></div>}</div>
         <footer className="sp-calendar-foot"><span>색상은 카테고리 · ✓ 실천 블록은 실제 수행 시간</span><span><Repeat2 size={13}/>매주 반복 · 날짜별 일정 함께 표시</span></footer>
       </section>
 
