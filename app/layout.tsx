@@ -15,6 +15,7 @@ import "./planner-soft.css";
 import "./todo-sessions.css";
 import "./sleep-balance.css";
 import "./first-schedule.css";
+import "./planner-toolbar.css";
 
 export const metadata: Metadata = {
   title: "ROUTINE FIT — 오늘의 작은 실천, 나다운 성장",
