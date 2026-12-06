@@ -1,41 +1,43 @@
-/* One primary row: date → plan/actual → time display → weekdays. */
+/* View tabs, mode controls and actions share the outer top row. */
+.sp-workspace{container-name:planner-workspace;container-type:inline-size}
 .sp-calendar{container-name:planner;container-type:inline-size}
-.sp-workspace .sp-toolbar{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 16px 8px}
-.sp-toolbar-modes{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
-.sp-toolbar .sp-record-toolbar,.sp-toolbar .sp-time-view{display:flex;align-items:center;flex:none;gap:0;padding:0;margin:0;min-width:0;flex-wrap:nowrap}
-.sp-toolbar .sp-view-switch{flex-wrap:nowrap;width:max-content;max-width:none;margin:0}
-.sp-toolbar .sp-view-switch button{white-space:nowrap;min-height:38px;padding:8px 11px;font-size:12px;line-height:1.4;flex:none}
+.sp-workspace .sp-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;min-width:0}
+.sp-topbar .sp-main-view{grid-column:1;grid-row:1;width:max-content;margin:0}
+.sp-toolbar-modes{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+.sp-topbar .sp-record-toolbar,.sp-topbar .sp-time-view{display:flex;align-items:center;flex:none;gap:0;padding:0;margin:0;min-width:0;flex-wrap:nowrap}
+.sp-topbar .sp-view-switch{flex-wrap:nowrap;width:max-content;max-width:none;margin:0}
+.sp-topbar .sp-view-switch button{white-space:nowrap;min-height:38px;padding:8px 10px;font-size:12px;line-height:1.4;flex:none}
+.sp-top-actions{grid-column:3;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.sp-workspace .sp-top-actions .button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px;min-height:40px;padding:7px 9px}
+.sp-workspace .sp-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 16px;position:relative}
+.sp-date-cluster{display:flex;align-items:center;gap:12px;min-width:0}
 .sp-workspace .sp-toolbar .sp-date-nav{gap:5px}.sp-toolbar .sp-date-nav>div{min-width:128px}.sp-toolbar .sp-date-nav .icon-button{min-width:32px;width:32px}.sp-toolbar .sp-today{padding:7px 10px}
-.sp-workspace .sp-calendar-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px 8px;min-height:44px;box-sizing:border-box}
-.sp-calendar-action-buttons{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
-.sp-workspace .sp-calendar-action-buttons .button{white-space:nowrap;font-size:12px;min-height:38px;padding:7px 11px}
-.sp-calendar-actions>.sp-actions-instructions{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.sp-calendar-actions .sp-calendar-help{min-width:0;font-size:12px}.sp-calendar-actions .sp-calendar-help summary{white-space:nowrap;font-size:11px;min-height:32px;display:list-item;padding:6px 0}
-.sp-calendar-actions .sp-calendar-help p{font-size:12px;line-height:1.7;max-width:520px;color:#64748b}
-.sp-calendar-actions:has(.sp-calendar-help[open]){align-items:flex-start}.sp-calendar-actions .sp-calendar-help[open]{flex:1}
-.rf-v2 .sp-calendar>.sp-scroll{height:var(--sp-visible-height,calc(100dvh - 320px));max-height:var(--sp-visible-height,calc(100dvh - 320px));min-height:120px}
-.rf-v2 .sp-calendar>.sp-scroll.compact{height:auto;max-height:var(--sp-visible-height,calc(100dvh - 320px));min-height:0}
+.sp-toolbar>.sp-actions-instructions{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.sp-toolbar .sp-calendar-help{position:relative;min-width:0;margin:0;font-size:12px;padding:0}
+.sp-toolbar .sp-calendar-help summary{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:11px;min-height:36px;list-style:none;padding:5px 0;cursor:pointer;color:#64748b}
+.sp-toolbar .sp-calendar-help summary::-webkit-details-marker{display:none}
+.sp-calendar-help-content{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:360px;max-width:calc(100vw - 40px);padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 8px 24px #2734471a;box-sizing:border-box}
+.sp-calendar-help-content p{font-size:12px;line-height:1.7;color:#64748b;margin:0 0 8px}.sp-calendar-help-content p:last-child{margin-bottom:0}
+.rf-v2 .sp-calendar>.sp-scroll{height:var(--sp-visible-height,calc(100dvh - 240px));max-height:var(--sp-visible-height,calc(100dvh - 240px));min-height:120px}
+.rf-v2 .sp-calendar>.sp-scroll.compact{height:auto;max-height:var(--sp-visible-height,calc(100dvh - 240px));min-height:0}
 .sp-workspace .sp-grid-head>button{height:56px;padding:6px 0}.sp-workspace .sp-grid-head>button b{font-size:18px}.sp-workspace .sp-grid-head>button small{font-size:11px}
 .sp-workspace .sp-undo{padding:8px 12px;font-size:12px;line-height:1.6;gap:12px}
-@container planner (max-width:900px){
- .sp-workspace .sp-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}
- .sp-toolbar .sp-date-nav{grid-column:1;grid-row:1}.sp-toolbar .sp-weekdays-toggle{grid-column:2;grid-row:1}
+@container planner-workspace (max-width:1050px){
+ .sp-workspace .sp-topbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .sp-topbar .sp-main-view{grid-column:1;grid-row:1}.sp-top-actions{grid-column:2;grid-row:1}
  .sp-toolbar-modes{grid-column:1/-1;grid-row:2;justify-content:flex-start}
 }
 @container planner (max-width:600px){
- .sp-workspace .sp-toolbar{padding:10px 10px 8px;gap:8px}
+ .sp-workspace .sp-toolbar{padding:8px;gap:6px}.sp-date-cluster{gap:6px}
  .sp-workspace .sp-toolbar .sp-date-nav{gap:2px}.sp-toolbar .sp-date-nav>div{min-width:104px}.sp-toolbar .sp-date-nav b{font-size:14px}.sp-toolbar .sp-date-nav small{font-size:9px}.sp-toolbar .sp-date-nav .icon-button{min-width:28px;width:28px;min-height:36px}
- .sp-toolbar .sp-today{min-height:36px;font-size:11px;padding:5px 7px}.sp-toolbar .sp-weekdays-toggle{font-size:11px;gap:5px;min-height:36px;padding:4px}
- .sp-toolbar .sp-view-switch button{min-height:40px;padding:8px 10px;font-size:11px}.sp-toolbar-modes{gap:8px;padding-bottom:2px}
- .sp-workspace .sp-calendar-actions{padding:0 10px 8px;gap:8px}.sp-calendar-action-buttons{gap:6px}.sp-workspace .sp-calendar-action-buttons .button{font-size:11px;padding:6px 8px;min-height:40px}
- .sp-calendar-actions:has(.sp-calendar-help[open]){flex-wrap:wrap}.sp-calendar-actions .sp-calendar-help[open]{flex:1 1 100%}
+ .sp-toolbar .sp-today{min-height:36px;font-size:11px;padding:5px 7px}.sp-toolbar .sp-weekdays-toggle{font-size:11px;gap:4px;min-height:36px;padding:3px}
+ .sp-toolbar .sp-calendar-help{position:static}.sp-toolbar .sp-calendar-help summary{width:26px;justify-content:center}.sp-help-label{display:none}
+ .sp-calendar-help-content{left:8px;right:8px;top:calc(100% + 4px);width:auto;max-width:none}
  .sp-record-help{padding:0 12px 10px;gap:8px;flex-wrap:wrap}.sp-record-help .field{max-width:none}.sp-record-help p{font-size:11px;flex-basis:100%}
  .sp-workspace .sp-calendar-foot{padding:8px 10px;gap:4px;line-height:1.4;font-size:10px}
 }
 @media(max-width:700px){
- .sp-workspace .sp-workspace-dock{gap:6px;padding:4px 0;flex-wrap:nowrap}
- .sp-workspace .sp-workspace-dock>.button{font-size:10px;min-height:40px;padding:7px 8px;gap:4px;white-space:nowrap}
- .sp-workspace .sp-workspace-dock>.button svg{width:14px;height:14px}
- .sp-workspace .sp-workspace-dock>div{gap:7px;flex-wrap:nowrap;min-width:0}
- .sp-workspace .sp-workspace-dock .text-link{font-size:10px;min-height:36px;white-space:nowrap}
+ .sp-topbar .sp-view-switch button{min-height:40px;padding:8px 10px;font-size:11px}
+ .sp-workspace .sp-top-actions .button{width:42px;min-width:42px;min-height:42px;justify-content:center;padding:8px;gap:0}
+ .sp-top-action-label{display:none}.sp-topbar .sp-top-actions{gap:4px}.sp-toolbar-modes{gap:8px;padding-bottom:2px}
 }
