@@ -8,9 +8,9 @@ import { plannerDateSchema } from "@/lib/planner-model";
 import { lifestyleCharts,timeLabel,timePercent,type ChartBasis,type ChartPeriod,type TimeCategory,type TimeSlice } from "@/lib/lifestyle-charts";
 import { Input } from "./forms";
 
-export function LifestyleCharts({state,date,onDate,pet,loading=false,error="",onPlan}:{state:AppState;date:string;onDate:(date:string)=>void;pet?:PetDocument|null;loading?:boolean;error?:string;onPlan:()=>void}){
+export function LifestyleCharts({state,date,onDate,pet,loading=false,error="",onPlan,initialPeriod="week",initialBasis="planned"}:{initialPeriod?:ChartPeriod;initialBasis?:ChartBasis;state:AppState;date:string;onDate:(date:string)=>void;pet?:PetDocument|null;loading?:boolean;error?:string;onPlan:()=>void}){
   const [chart,setChart]=useState<"time"|"load">("time");
-  const [period,setPeriod]=useState<ChartPeriod>("week"),[basis,setBasis]=useState<ChartBasis>("planned"),[selected,setSelected]=useState<TimeCategory|null>(null);
+  const [period,setPeriod]=useState<ChartPeriod>(initialPeriod),[basis,setBasis]=useState<ChartBasis>(initialBasis),[selected,setSelected]=useState<TimeCategory|null>(null);
   const data=useMemo(()=>lifestyleCharts(state,date,period,basis,pet),[state,date,period,basis,pet]);
   const chosen=data.slices.find(s=>s.key===selected)??data.slices.find(s=>s.key!=="unregistered")??data.slices[0];
   const actualPending=basis==="actual"&&!state.activityJournal&&(loading||!!error),step=period==="week"?7:1;
@@ -31,7 +31,7 @@ export function LifestyleCharts({state,date,onDate,pet,loading=false,error="",on
     </div>
   </div>;
 }
-function TimePie({slices,total,selected,onSelect}:{slices:TimeSlice[];total:number;selected:TimeCategory;onSelect:(category:TimeCategory)=>void}){
+export function TimePie({slices,total,selected,onSelect}:{slices:TimeSlice[];total:number;selected:TimeCategory;onSelect:(category:TimeCategory)=>void}){
   const title=useId(),circumference=2*Math.PI*78;let offset=0;
   return <svg className="lc-pie" viewBox="0 0 220 220" aria-labelledby={title}><title id={title}>{`전체 ${total/60}시간의 카테고리별 비중 파이차트`}</title>{slices.map(s=>{const length=s.minutes/total*circumference,start=offset;offset+=length;return <circle key={s.key} className={s.key===selected?"is-selected":""} cx="110" cy="110" r="78" fill="none" stroke={s.color} strokeWidth={s.key===selected?36:29} strokeDasharray={`${length} ${circumference-length}`} strokeDashoffset={-start} transform="rotate(-90 110 110)" role="button" tabIndex={0} aria-pressed={s.key===selected} aria-label={`${s.label} ${timeLabel(s.minutes)} ${timePercent(s.minutes,total)}`} onClick={()=>onSelect(s.key)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onSelect(s.key);}}}><title>{`${s.label} · ${timeLabel(s.minutes)} · ${timePercent(s.minutes,total)}`}</title></circle>;})}<text x="110" y="107" textAnchor="middle" className="lc-pie-total">{total/60}<tspan className="lc-pie-unit">시간</tspan></text><text x="110" y="130" textAnchor="middle" className="lc-pie-caption">{total===1440?"하루 전체":"한 주 전체"}</text></svg>;
 }
