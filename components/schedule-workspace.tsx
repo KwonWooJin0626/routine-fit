@@ -61,6 +61,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   useEffect(()=>{try{setWeekdaysOnly(localStorage.getItem("routine-fit-weekdays-only")==="true");}catch{/* Storage is optional. */}},[]);
   const chooseWeekdays=(value:boolean)=>{setWeekdaysOnly(value);try{localStorage.setItem("routine-fit-weekdays-only",String(value));}catch{/* Storage is optional. */}if(scroller.current)scroller.current.scrollLeft=0;};
   const [editorOpen,setEditorOpen]=useState(true);
+  const [monthDisplay,setMonthDisplay]=useState({condensed:true,excludeFixed:false});
   const [showColors,setShowColors]=useState(false);
   const [libraryHelp,setLibraryHelp]=useState(false);
   const [drawerOpen,setDrawerOpen]=useState(false);
@@ -224,10 +225,20 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     <div className="workspace-purpose"><span>일정과 To-do를 만들고, 원하는 시간에 배치해요.</span><button type="button" className="text-link" disabled={busy||firstOpen||dialogOpen} onClick={startFirst}>일정 등록하기</button></div>
     {guideVisible&&<FirstScheduleGuide phase={guidePhase} resuming={!!draft} title={firstBlock?.title} canCheck={!!firstBlock&&firstScheduleEnded(firstBlock,firstDate,now??new Date())} busy={busy} onStart={startFirst} onLater={deferGuide} onDone={finishGuide} onChecks={()=>onChecks?.(firstDate)} onPet={onPet}/>}
     {!guideVisible&&!firstOpen&&gettingStarted?.status==="deferred"&&<button className="text-link first-schedule-resume" type="button" disabled={busy} onClick={()=>draft?startFirst():setManualGuide(true)}>{draft?"첫 일정 이어서 작성":"첫 일정 안내 다시 보기"}</button>}
-    {mode!=="month"&&(<div className="sp-topbar" data-time-tools={editorOpen}>{viewControls}{editorOpen&&(<div className="sp-toolbar-modes"><div className="sp-time-view"><div className="sp-view-switch" role="group" aria-label="시간대 표시 방식"><button disabled={!!placement} aria-pressed={!compact} onClick={()=>setFullTime(true)}>전체 시간 · 계획 편집</button><button disabled={!!placement} aria-pressed={compact} onClick={()=>{setFullTime(false);}}>빈 시간 숨기기 · 정리 보기</button></div></div></div>)}<div className="sp-top-actions">{editorOpen&&<>{onQuickTodo&&<button type="button" className="button secondary" aria-label="방금 한 To-do 기록" title="방금 한 To-do 기록" disabled={busy||selected>today} onClick={()=>onQuickTodo(selected)}><Clock3 size={15}/><span className="sp-top-action-label">방금 한 To-do 기록</span></button>}<button type="button" className="button secondary" aria-label="블록 추가" title="블록 추가" disabled={busy||timeSaving||!!placement||!!timeDrag.selected} onClick={()=>beginPlacement("study")}><Plus size={15}/><span className="sp-top-action-label">블록 추가</span></button></>}{libraryAction}</div></div>)}
+    <div className="sp-topbar" data-time-tools={mode==="month"||editorOpen}>
+      {viewControls}
+      {mode==="month"?<div className="sp-toolbar-modes"><div className="month-display-toggles sp-view-switch" role="group" aria-label="월간 일정 표시 설정">
+        <button type="button" role="switch" aria-checked={monthDisplay.condensed} onClick={()=>setMonthDisplay(v=>({...v,condensed:!v.condensed}))}><span className="month-switch-track" aria-hidden="true"><i/></span>일정 생략</button>
+        <button type="button" role="switch" aria-checked={monthDisplay.excludeFixed} onClick={()=>setMonthDisplay(v=>({...v,excludeFixed:!v.excludeFixed}))}><span className="month-switch-track" aria-hidden="true"><i/></span>고정 스케줄 제외</button>
+      </div></div>:editorOpen&&<div className="sp-toolbar-modes"><div className="sp-time-view"><div className="sp-view-switch" role="group" aria-label="시간대 표시 방식"><button disabled={!!placement} aria-pressed={!compact} onClick={()=>setFullTime(true)}>전체 시간 · 계획 편집</button><button disabled={!!placement} aria-pressed={compact} onClick={()=>setFullTime(false)}>빈 시간 숨기기 · 정리 보기</button></div></div></div>}
+      <div className="sp-top-actions">{(mode==="month"||editorOpen)&&<>
+        {onQuickTodo&&<button type="button" className="button secondary" aria-label="방금 한 To-do 기록" title="방금 한 To-do 기록" disabled={busy||selected>today} onClick={()=>onQuickTodo(selected)}><Clock3 size={15}/><span className="sp-top-action-label">방금 한 To-do 기록</span></button>}
+        {mode==="month"?<button type="button" className="button secondary" aria-label="To-do 추가" title="To-do 추가" disabled={busy} onClick={()=>addMonthTodo(selected)}><Plus size={15}/><span className="sp-top-action-label">To-do 추가</span></button>:<button type="button" className="button secondary" aria-label="블록 추가" title="블록 추가" disabled={busy||timeSaving||!!placement||!!timeDrag.selected} onClick={()=>beginPlacement("study")}><Plus size={15}/><span className="sp-top-action-label">블록 추가</span></button>}
+      </>}{libraryAction}</div>
+    </div>
     {undo&&<div className="sp-undo" role="status">변경 전 계획을 되돌릴 수 있어요. 이 화면을 벗어나거나 새로고침하면 되돌리기 정보가 사라져요.<button className="text-link" disabled={busy} onClick={()=>void onSave({...undo.planner,records:planner.records},{restorePlans:undo.plans}).then(()=>{setUndo(null);setNotice("");}).catch(e=>setNotice(e.message))}>되돌리기</button></div>}
     <div className="sp-split" data-side-panel={desktopPanel&&(drawerOpen||!!seed||firstOpen)} data-mobile-library={!desktopPanel&&drawerOpen&&!seed}><div className="sp-planning-canvas" inert={firstOpen||undefined}>
-    {mode==="month"&&<PlannerMonthView viewControls={viewControls} libraryAction={libraryAction} executionRecords={actualRecords} onEditActual={onEditActual} planner={planner} selected={selected} today={today} busy={busy} onSelect={setSelected} onDay={()=>chooseMode("day")}
+    {mode==="month"&&<PlannerMonthView displayOptions={monthDisplay} executionRecords={actualRecords} onEditActual={onEditActual} planner={planner} selected={selected} today={today} busy={busy} onSelect={setSelected} onDay={()=>chooseMode("day")}
       onAdd={addMonthTodo} onEditTodo={(todo,date)=>setTodoEditor({todo,date})}
       onToggleTodo={completeTodo} onEditBlock={openBlock}/>}
 

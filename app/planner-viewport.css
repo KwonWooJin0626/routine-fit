@@ -11,37 +11,30 @@
 .rf-v2 .sp-workspace .sp-calendar>.sp-toolbar{flex:none;padding:7px 12px;gap:8px}
 .rf-v2 .sp-workspace .sp-calendar>.sp-scroll{flex:1 1 0;height:0;max-height:none;min-height:0}
 .rf-v2 .sp-workspace .sp-calendar>.sp-calendar-foot{flex:none;padding:6px 12px;font-size:11px;line-height:1.5}
-.rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed]{height:100%;min-height:0;max-height:none;display:flex;flex-direction:column;padding:8px 10px}
-.rf-v2 .sp-workspace[data-view=month] .month-planner-header{flex:none;margin-bottom:4px;gap:6px}
-.rf-v2 .sp-workspace[data-view=month] .month-weekdays{flex:none;padding-bottom:4px}
+.rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed]{height:100%;min-height:0;max-height:none;display:flex;flex-direction:column;padding:0;container-name:planner;container-type:inline-size;overflow:hidden}
+.rf-v2 .sp-workspace[data-view=month] .month-planner-header{flex:none;margin:0;padding:7px 12px;gap:8px;border-bottom:1px solid var(--line)}
+.rf-v2 .sp-workspace[data-view=month] .month-weekdays{flex:none;padding:7px 0;color:#64748b}
 .rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed] .month-grid{flex:1;min-height:0;grid-auto-rows:minmax(min-content,1fr);overflow:auto;overscroll-behavior:contain}
-.rf-v2 .sp-workspace .month-quick-actions{flex:none;margin-top:3px;min-height:28px}
+.rf-v2 .sp-workspace .month-quick-actions{flex:none;margin:0;min-height:28px;padding:6px 12px;border-top:1px solid var(--line)}
+.rf-v2 .sp-workspace .month-quick-actions .text-link{font-size:11px;line-height:1.5;min-height:24px;color:#64748b;font-weight:500}
+.rf-v2 .sp-workspace .month-grid{border-inline:0;border-bottom:0;border-radius:0}
 .rf-v2 .sp-workspace .sp-side-panel{position:relative;top:auto;height:100%;min-height:0;max-height:none;align-self:stretch}
-.rf-v2 .sp-workspace[data-view=month] .month-planner-header{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"date views filters actions";column-gap:12px}
-.month-planner-header>.sp-date-nav{grid-area:date}
-.month-planner-header>.sp-main-view{grid-area:views;margin:0;display:flex;flex-wrap:nowrap}
-.month-planner-header>.month-display-toggles{grid-area:filters;justify-content:center;min-width:0}
-.month-toolbar-actions{grid-area:actions;display:flex;align-items:center;justify-content:flex-end;gap:6px}
-.month-toolbar-actions .button{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;min-height:40px;padding:7px 9px;font-size:11px}
-.month-planner-header>.sp-main-view button{white-space:nowrap;min-width:54px;min-height:38px;padding:8px 10px;font-size:12px}
-@container planner-workspace (max-width:1100px){
- .rf-v2 .sp-workspace[data-view=month] .month-planner-header{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"date views" "filters actions";row-gap:4px}
- .month-planner-header>.month-display-toggles{justify-content:flex-start}
-}
-@container planner-workspace (max-width:600px){
- .rf-v2 .sp-workspace[data-view=month] .month-planner-header{grid-template-areas:"date actions" "views views" "filters filters";column-gap:4px}
- .month-toolbar-actions .button{width:38px;min-width:38px;padding:7px;gap:0}
- .month-toolbar-actions .month-add-label,.month-toolbar-actions .sp-top-action-label{display:none}
- .month-planner-header>.sp-main-view{justify-self:start}
- .month-planner-header>.month-display-toggles button{min-height:34px}
-}
+.sp-topbar .month-display-toggles{flex:0 0 auto;flex-wrap:nowrap;gap:6px;padding:4px;background:#edf1f5;border-radius:12px}
+.sp-topbar .month-display-toggles button{display:inline-flex;align-items:center;gap:7px;border-radius:9px;color:#64748b}
+.sp-topbar .month-display-toggles button[aria-checked=true]{background:white;color:#b34f47;box-shadow:0 1px 4px #23394c08}
+.sp-topbar .month-display-toggles .month-switch-track{flex:none}
+.sp-toolbar .sp-date-nav h2{font-size:20px;line-height:1.3;margin:0}
+.sp-toolbar .sp-date-nav>div>small{display:block;color:#64748b;font-size:11px;font-weight:400}
+@container planner (max-width:600px){.sp-toolbar .sp-date-nav h2{font-size:14px}.sp-toolbar .sp-date-nav>div>small{font-size:9px}}
 @media(max-width:999px){
  .rf-v2 .sp-workspace .sp-split[data-mobile-library=true]>.sp-planning-canvas{display:none}
 }
 @media(max-width:760px){
  .rf-v2 .content[data-space=planner]{padding:4px 6px 0;gap:4px}
  .rf-v2 .content[data-space=planner]>.sp-workspace{gap:4px}
- .rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed]{padding:6px}
+ .rf-v2 .sp-workspace[data-view=month] .month-planner-header{padding:5px 7px}
+ .rf-v2 .sp-workspace .month-quick-actions{padding:4px 7px}
  .rf-v2 .sp-workspace .sp-calendar>.sp-toolbar{padding:5px 7px}
  .rf-v2 .sp-workspace .sp-calendar>.sp-calendar-foot{padding:4px 7px;font-size:10px}
 }
+@media(max-width:380px){.sp-topbar .sp-main-view button{min-width:48px;padding-inline:7px}}

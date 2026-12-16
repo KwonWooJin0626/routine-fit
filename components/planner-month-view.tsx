@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, HelpCircle, Plus } from "lucide-react";
 import { Dialog } from "./forms";
 import { toTime } from "@/lib/model";
 import { occurrencesInWindow } from "@/lib/planner";
@@ -29,7 +29,7 @@ function monthDateAt(grid:HTMLDivElement,x:number,y:number){
   }
 
 type Props={
-  viewControls?:ReactNode;libraryAction?:ReactNode;
+  displayOptions?:{condensed:boolean;excludeFixed:boolean};
   executionRecords?:PetExecution[];onEditActual?:(record:PetExecution)=>void;planner:Planner;selected:string;today:string;busy:boolean;
   onSelect:(date:string)=>void;onDay:()=>void;
   onAdd:(date:string|null,end?:string)=>void;
@@ -38,10 +38,10 @@ type Props={
   onEditBlock:(block:PlannerBlock,date:string)=>void;
 };
 
-export function PlannerMonthView({viewControls,libraryAction,executionRecords=[],onEditActual,planner,selected,today,busy,onSelect,onDay,onAdd,onEditTodo,onToggleTodo,onEditBlock}:Props){
+export function PlannerMonthView({displayOptions={condensed:true,excludeFixed:false},executionRecords=[],onEditActual,planner,selected,today,busy,onSelect,onDay,onAdd,onEditTodo,onToggleTodo,onEditBlock}:Props){
   const actual=[...new Map(actualSegmentsForDate(executionRecords,selected,planner).map(s=>[s.record.id,s.record])).values()];
   const [detail,setDetail]=useState<"day"|"unassigned"|null>(null);
-  const [condensed,setCondensed]=useState(true),[excludeFixed,setExcludeFixed]=useState(false);
+  const {condensed,excludeFixed}=displayOptions;
   const month=selected.slice(0,7);
   const weekData=useMemo(()=>{
     const weeks=monthWeeks(month+"-01");
@@ -114,27 +114,21 @@ export function PlannerMonthView({viewControls,libraryAction,executionRecords=[]
   }
 
   return <section className="panel month-planner" data-condensed={condensed} aria-label="월간 계획표">
-    <header className="month-planner-header">
-      <div className="sp-date-nav">
+    <header className="month-planner-header sp-toolbar">
+      <div className="sp-date-cluster"><div className="sp-date-nav">
         <button type="button" className="icon-button" aria-label="이전 달" onClick={()=>onSelect(moveMonth(selected,-1))}><ChevronLeft size={18}/></button>
-        <h2>{selected.slice(0,4)}년 {Number(selected.slice(5,7))}월</h2>
+        <div><h2>{selected.slice(0,4)}년 {Number(selected.slice(5,7))}월</h2><small>{selected.slice(0,4)} · 한국 시간 기준</small></div>
         <button type="button" className="icon-button" aria-label="다음 달" onClick={()=>onSelect(moveMonth(selected,1))}><ChevronRight size={18}/></button>
         <button type="button" className="sp-today" onClick={()=>onSelect(today)}>오늘</button>
-      </div>
-      {viewControls}
-      <div className="month-display-toggles" role="group" aria-label="월간 일정 표시 설정">
-        <button type="button" role="switch" aria-checked={condensed} onClick={()=>setCondensed(v=>!v)}><span className="month-switch-track" aria-hidden="true"><i/></span>일정 생략</button>
-        <button type="button" role="switch" aria-checked={excludeFixed} onClick={()=>setExcludeFixed(v=>!v)}><span className="month-switch-track" aria-hidden="true"><i/></span>고정 스케줄 제외</button>
-      </div>
-      <div className="month-toolbar-actions"><button type="button" className="button primary" aria-label="To-do 추가" title="To-do 추가" disabled={busy} onClick={()=>onAdd(selected)}><Plus size={16}/><span className="month-add-label">To-do 추가</span></button>{libraryAction}</div>
+      </div><details className="sp-calendar-help" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;}}}><summary aria-label="달력 도움말"><HelpCircle size={14}/><span className="sp-help-label">달력 도움말</span></summary><div className="sp-calendar-help-content"><p>날짜를 눌러 선택하고, 일정을 누르면 수정할 수 있어요. PC에서는 날짜 사이를 드래그하고, 휴대폰에서는 꾹 누른 뒤 드래그해 기간을 선택해요.</p><p>일정 생략을 켜면 날짜별 일정을 최대 3개까지 표시하고 나머지는 ‘+개’로 모아요. 고정 스케줄 제외를 켜면 반복 일정을 숨겨요. 숨긴 일정은 삭제되지 않아요.</p></div></details></div>
     </header>
     <p className="month-range-hint" role="status">{preview?formatDay(preview.start)+(preview.start===preview.end?"":' ~ '+formatDay(preview.end))+" 선택 중 · 손을 떼면 To-do를 추가해요":"휴대폰은 날짜를 꾹 누른 뒤 드래그해 기간을 선택해요. PC는 날짜 사이를 드래그하세요."}</p>
     <div className="month-weekdays" aria-hidden="true">{weekdays.map(day=><span key={day}>{day}</span>)}</div>
     <div ref={gridRef} className="month-grid" data-range-selecting={!!preview} onClickCapture={event=>{if(ignoreClick.current&&event.detail>0){ignoreClick.current=false;event.preventDefault();event.stopPropagation();}}} onPointerDown={startRange} onPointerMove={moveRange} onPointerUp={stopRange} onPointerCancel={event=>{if(event.pointerType!=="touch"){drag.current=null;setPreview(null);}}} onLostPointerCapture={()=>{if(drag.current){drag.current=null;setPreview(null);}}}>
-      {weekData.map(({week,visible,overflow,rowCount})=><div className="month-week" key={week[0]} style={{gridTemplateRows:condensed?`22px repeat(${rowCount},20px) 16px`:`24px repeat(${rowCount},24px)`}}>
+      {weekData.map(({week,visible,overflow,rowCount})=><div className="month-week" key={week[0]} style={{gridTemplateRows:condensed?`22px repeat(${rowCount},20px) minmax(16px,1fr)`:`24px repeat(${rowCount},24px) minmax(0,1fr)`}}>
         {week.map((date,index)=><div key={date} className="month-cell" data-month-cell={date}
           data-outside={date.slice(0,7)!==month} data-selected={selected===date}
-          data-preview={!!preview&&preview.start<=date&&date<=preview.end} style={{gridColumn:index+1,gridRow:`1 / ${rowCount+(condensed?3:2)}`}}
+          data-preview={!!preview&&preview.start<=date&&date<=preview.end} style={{gridColumn:index+1,gridRow:"1 / -1"}}
           onClick={event=>{if(event.target===event.currentTarget)onSelect(date);}}>
           <button type="button" data-month-date={date} className="month-date"
           aria-label={formatDay(date)} aria-pressed={selected===date}
