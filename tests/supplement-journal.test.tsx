@@ -8,17 +8,48 @@ import { createSupplementHandlers,type SupplementRepository } from "../lib/suppl
 import { SupplementChecks,SupplementProductDialog } from "../components/supplement-workspace";
 import { lookupSupplementLabel,searchSupplementCatalog } from "../lib/supplement-label";
 import { bilateralUpperStatus,usUpperStatus,upperLimit,type UpperTarget } from "../lib/supplement-upper-limits";
-import { intakeStatus,intakeColumnIncomplete,servingCount,supplementIntake } from "../lib/supplement-intake";
+import { intakeStatus,intakeColumnIncomplete,servingCount,supplementIntake,nutrientKey } from "../lib/supplement-intake";
 import { parseSupplementPhoto } from "../lib/supplement-label-photo";
 import type { SupplementStore } from "../components/use-supplement-journal";
 import { updateManualSupplementLabel } from "../lib/supplement-manual-label";
 import { SupplementIntakeTable } from "../components/supplement-intake-table";
 import { canonicalNutrientKey,normalizedNutrient } from "../lib/supplement-nutrients";
 import { parseDailyLabelUse,labelDefaultDose } from "../lib/supplement-serving";
+import { compositionSlices,supplementComposition } from "../lib/supplement-composition";
 const date="2026-11-09",now=new Date(`${date}T20:00:00+09:00`);
 const app:AppState={version:1,consentAt:now.toISOString(),consentVersion:"2026-10-growth-v1",answers:defaultAnswers,schedule:defaultSchedule,days:[],inbody:[],planner:{setupComplete:true,blocks:[],templates:[]}};
 const product=(patch:Partial<SupplementProduct>={})=>supplementProductSchema.parse({id:"vitamin",name:"등록 제품",dose:"1캡슐",startDate:"2026-11-01",weekdays:[0,1,2,3,4,5,6],slots:[{id:"morning",anchor:"fixed",time:"09:00",offset:0}],...patch});
 const registered=()=>applySupplementCommand(emptySupplementJournal(),{action:"save",product:product()},app,now);
+
+test("제품별 비중은 같은 영양소·단위로 환산하고 다른 성분이나 미확인 제품을 분모에 섞지 않는다",()=>{
+ const a=product({id:"a",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null},{name:"Vitamin D",amount:25,unit:"μg",dailyValuePercent:null}]}});
+ const b=product({id:"b",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"비타민 C",amount:0.1,unit:"g",dailyValuePercent:null}]}});
+ const unknown=product({id:"unknown",dose:"1"});
+ const intake=supplementIntake({products:[a,b,unknown],records:[]},app,date,"plan"),column=intake.columns.find(c=>nutrientKey(c)==="vitamin_c|mg")!;
+ const composition=supplementComposition(intake,column);
+ assert.equal(composition.total,200);assert.equal(composition.incomplete,true);
+ assert.deepEqual(composition.contributions.map(c=>[c.id,c.amount,c.percent]),[["a",100,50],["b",100,50]]);
+});
+
+test("비중 차트도 실제 복용 당시의 성분·복용량을 사용하고 빈 날짜와 0은 빈 구성으로 남긴다",()=>{
+ const p=product({id:"snapshot",dose:"2",label:{servingSize:2,servingUnit:"정",facts:[{name:"Vitamin C",amount:470,unit:"mg",dailyValuePercent:null},{name:"Zinc",amount:0,unit:"mg",dailyValuePercent:null}]}});
+ let journal=applySupplementCommand({products:[p],records:[]},{action:"record",productId:p.id,date,slotId:p.slots[0].id,status:"taken",dose:"1"},app,now);
+ journal=applySupplementCommand(journal,{action:"save",product:{...p,label:{...p.label!,facts:[{name:"Vitamin C",amount:999,unit:"mg",dailyValuePercent:null}]}}},app,now);
+ const actual=supplementIntake(journal,app,date,"actual"),c=actual.columns.find(c=>nutrientKey(c)==="vitamin_c|mg")!;
+ assert.equal(supplementComposition(actual,c).total,235);
+ assert.equal(supplementComposition(supplementIntake(journal,app,date,"plan"),c).total,999);
+ assert.equal(supplementComposition(supplementIntake(journal,app,"2026-11-10","actual"),c).contributions.length,0);
+ const zinc=actual.columns.find(c=>nutrientKey(c)==="zinc|mg")!;
+ assert.deepEqual(supplementComposition(actual,zinc).contributions,[]);
+ assert.equal(supplementComposition(actual,zinc).incomplete,false);
+});
+
+test("제품이 많아도 기타 묶음은 나머지 함량을 보존하고 구성비 합계가 100%다",()=>{
+ const products=Array.from({length:8},(_,i)=>product({id:`p${i}`,dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:(i+1)*10,unit:"mg",dailyValuePercent:null}]}}));
+ const intake=supplementIntake({products,records:[]},app,date,"plan"),composition=supplementComposition(intake,intake.columns[0]),slices=compositionSlices(composition);
+ assert.equal(slices.length,6);assert.equal(slices.at(-1)?.name,"기타 3개 제품");assert.equal(slices.at(-1)?.amount,60);
+ assert.equal(slices.reduce((sum,s)=>sum+s.amount,0),composition.total);assert.ok(Math.abs(slices.reduce((sum,s)=>sum+s.percent,0)-100)<1e-9);
+});
 
 test("확인한 성분표는 표시량을 기본 적용하고 조회 모드에서 미표기·미확인을 대시로 표시한다",()=>{
   const known=product({id:"known",name:"조회 성공",dose:"",label:{servingSize:1,servingUnit:"정",facts:[{name:"비타민 C",amount:100,unit:"mg",dailyValuePercent:null}]}});
