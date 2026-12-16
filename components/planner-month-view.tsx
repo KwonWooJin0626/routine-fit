@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Dialog } from "./forms";
 import { toTime } from "@/lib/model";
@@ -29,6 +29,7 @@ function monthDateAt(grid:HTMLDivElement,x:number,y:number){
   }
 
 type Props={
+  viewControls?:ReactNode;libraryAction?:ReactNode;
   executionRecords?:PetExecution[];onEditActual?:(record:PetExecution)=>void;planner:Planner;selected:string;today:string;busy:boolean;
   onSelect:(date:string)=>void;onDay:()=>void;
   onAdd:(date:string|null,end?:string)=>void;
@@ -37,7 +38,7 @@ type Props={
   onEditBlock:(block:PlannerBlock,date:string)=>void;
 };
 
-export function PlannerMonthView({executionRecords=[],onEditActual,planner,selected,today,busy,onSelect,onDay,onAdd,onEditTodo,onToggleTodo,onEditBlock}:Props){
+export function PlannerMonthView({viewControls,libraryAction,executionRecords=[],onEditActual,planner,selected,today,busy,onSelect,onDay,onAdd,onEditTodo,onToggleTodo,onEditBlock}:Props){
   const actual=[...new Map(actualSegmentsForDate(executionRecords,selected,planner).map(s=>[s.record.id,s.record])).values()];
   const [detail,setDetail]=useState<"day"|"unassigned"|null>(null);
   const [condensed,setCondensed]=useState(true),[excludeFixed,setExcludeFixed]=useState(false);
@@ -120,11 +121,12 @@ export function PlannerMonthView({executionRecords=[],onEditActual,planner,selec
         <button type="button" className="icon-button" aria-label="다음 달" onClick={()=>onSelect(moveMonth(selected,1))}><ChevronRight size={18}/></button>
         <button type="button" className="sp-today" onClick={()=>onSelect(today)}>오늘</button>
       </div>
+      {viewControls}
       <div className="month-display-toggles" role="group" aria-label="월간 일정 표시 설정">
         <button type="button" role="switch" aria-checked={condensed} onClick={()=>setCondensed(v=>!v)}><span className="month-switch-track" aria-hidden="true"><i/></span>일정 생략</button>
         <button type="button" role="switch" aria-checked={excludeFixed} onClick={()=>setExcludeFixed(v=>!v)}><span className="month-switch-track" aria-hidden="true"><i/></span>고정 스케줄 제외</button>
       </div>
-      <button type="button" className="button primary" aria-label="To-do 추가" title="To-do 추가" disabled={busy} onClick={()=>onAdd(selected)}><Plus size={16}/><span className="month-add-label">To-do 추가</span></button>
+      <div className="month-toolbar-actions"><button type="button" className="button primary" aria-label="To-do 추가" title="To-do 추가" disabled={busy} onClick={()=>onAdd(selected)}><Plus size={16}/><span className="month-add-label">To-do 추가</span></button>{libraryAction}</div>
     </header>
     <p className="month-range-hint" role="status">{preview?formatDay(preview.start)+(preview.start===preview.end?"":' ~ '+formatDay(preview.end))+" 선택 중 · 손을 떼면 To-do를 추가해요":"휴대폰은 날짜를 꾹 누른 뒤 드래그해 기간을 선택해요. PC는 날짜 사이를 드래그하세요."}</p>
     <div className="month-weekdays" aria-hidden="true">{weekdays.map(day=><span key={day}>{day}</span>)}</div>

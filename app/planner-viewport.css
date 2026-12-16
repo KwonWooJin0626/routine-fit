@@ -1,0 +1,47 @@
+/* One measured height for month/week/day; only the calendar contents scroll. */
+.rf-v2 .content[data-space=planner]{max-width:none;width:100%;margin:0;padding:6px 12px 0;display:flex;flex-direction:column;gap:6px;box-sizing:border-box}
+.rf-v2 .content[data-space=planner]>.demo-banner{flex:none;margin:0}
+.rf-v2 .content[data-space=planner]>.sp-workspace{height:var(--sp-workspace-height,calc(100dvh - 68px));min-height:0;min-width:0;display:flex;flex-direction:column;gap:6px}
+.rf-v2 .sp-workspace>.sp-topbar{flex:none;gap:8px}
+.rf-v2 .sp-workspace .sp-split{flex:1;min-height:0;align-items:stretch;gap:12px;grid-template-rows:minmax(0,1fr)}
+.rf-v2 .sp-workspace .sp-planning-canvas{display:flex;flex-direction:column;min-height:0;min-width:0;gap:6px}
+.rf-v2 .sp-workspace .sp-planning-canvas>:is(.month-planner,.sp-layout,.sp-overview){flex:1;min-height:0}
+.rf-v2 .sp-workspace .sp-layout{grid-template-rows:minmax(0,1fr);gap:8px;align-items:stretch}
+.rf-v2 .sp-workspace .sp-calendar{height:100%;min-height:0;display:flex;flex-direction:column}
+.rf-v2 .sp-workspace .sp-calendar>.sp-toolbar{flex:none;padding:7px 12px;gap:8px}
+.rf-v2 .sp-workspace .sp-calendar>.sp-scroll{flex:1 1 0;height:0;max-height:none;min-height:0}
+.rf-v2 .sp-workspace .sp-calendar>.sp-calendar-foot{flex:none;padding:6px 12px;font-size:11px;line-height:1.5}
+.rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed]{height:100%;min-height:0;max-height:none;display:flex;flex-direction:column;padding:8px 10px}
+.rf-v2 .sp-workspace[data-view=month] .month-planner-header{flex:none;margin-bottom:4px;gap:6px}
+.rf-v2 .sp-workspace[data-view=month] .month-weekdays{flex:none;padding-bottom:4px}
+.rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed] .month-grid{flex:1;min-height:0;grid-auto-rows:minmax(min-content,1fr);overflow:auto;overscroll-behavior:contain}
+.rf-v2 .sp-workspace .month-quick-actions{flex:none;margin-top:3px;min-height:28px}
+.rf-v2 .sp-workspace .sp-side-panel{position:relative;top:auto;height:100%;min-height:0;max-height:none;align-self:stretch}
+.rf-v2 .sp-workspace[data-view=month] .month-planner-header{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"date views filters actions";column-gap:12px}
+.month-planner-header>.sp-date-nav{grid-area:date}
+.month-planner-header>.sp-main-view{grid-area:views;margin:0;display:flex;flex-wrap:nowrap}
+.month-planner-header>.month-display-toggles{grid-area:filters;justify-content:center;min-width:0}
+.month-toolbar-actions{grid-area:actions;display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.month-toolbar-actions .button{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;min-height:40px;padding:7px 9px;font-size:11px}
+.month-planner-header>.sp-main-view button{white-space:nowrap;min-width:54px;min-height:38px;padding:8px 10px;font-size:12px}
+@container planner-workspace (max-width:1100px){
+ .rf-v2 .sp-workspace[data-view=month] .month-planner-header{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"date views" "filters actions";row-gap:4px}
+ .month-planner-header>.month-display-toggles{justify-content:flex-start}
+}
+@container planner-workspace (max-width:600px){
+ .rf-v2 .sp-workspace[data-view=month] .month-planner-header{grid-template-areas:"date actions" "views views" "filters filters";column-gap:4px}
+ .month-toolbar-actions .button{width:38px;min-width:38px;padding:7px;gap:0}
+ .month-toolbar-actions .month-add-label,.month-toolbar-actions .sp-top-action-label{display:none}
+ .month-planner-header>.sp-main-view{justify-self:start}
+ .month-planner-header>.month-display-toggles button{min-height:34px}
+}
+@media(max-width:999px){
+ .rf-v2 .sp-workspace .sp-split[data-mobile-library=true]>.sp-planning-canvas{display:none}
+}
+@media(max-width:760px){
+ .rf-v2 .content[data-space=planner]{padding:4px 6px 0;gap:4px}
+ .rf-v2 .content[data-space=planner]>.sp-workspace{gap:4px}
+ .rf-v2 .sp-workspace[data-view=month] .month-planner[data-condensed]{padding:6px}
+ .rf-v2 .sp-workspace .sp-calendar>.sp-toolbar{padding:5px 7px}
+ .rf-v2 .sp-workspace .sp-calendar>.sp-calendar-foot{padding:4px 7px;font-size:10px}
+}
