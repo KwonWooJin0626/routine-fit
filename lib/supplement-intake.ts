@@ -22,10 +22,9 @@ export function servingCount(dose:string,label:SupplementLabel){
 
 export function supplementIntake(journal:SupplementJournal,app:AppState,date:string,mode:"plan"|"actual"){
   const columns=new Map<string,Column>(),rows=new Map<string,IntakeRow>();
-  const totals:Record<string,number>={};
+  const totals:Record<string,number>={},portions:IntakeRow[]=[];
   function add(id:string,name:string,dose:string,label?:SupplementLabel){
-    const row=rows.get(id)??{id,name,amounts:{},missing:false,doseUnknown:false,occurrences:0,unconfirmed:false,knownKeys:[],uncertainKeys:[]};
-    rows.set(id,row);row.occurrences++;
+    const row:IntakeRow={id,name,amounts:{},missing:false,doseUnknown:false,occurrences:1,unconfirmed:false,knownKeys:[],uncertainKeys:[]};
     row.unconfirmed ||= !label||!!label.partial;
     const factor=label?servingCount(dose,label):null;
     if(!label||label.partial||factor===null)row.missing=true;
@@ -42,6 +41,16 @@ export function supplementIntake(journal:SupplementJournal,app:AppState,date:str
       const amount=fact.amount!*factor;
       row.amounts[key]=(row.amounts[key]??0)+amount;
       totals[key]=(totals[key]??0)+amount;
+    }
+    // Keep each label/dose together so composition can avoid parent/child overlap
+    // within that serving without dropping ingredients from another product.
+    portions.push(row);
+    const combined=rows.get(id);
+    if(!combined)rows.set(id,{...row,amounts:{...row.amounts},knownKeys:[...row.knownKeys],uncertainKeys:[...row.uncertainKeys]});
+    else{
+      combined.occurrences++;combined.missing ||= row.missing;combined.doseUnknown ||= row.doseUnknown;combined.unconfirmed ||= row.unconfirmed;
+      for(const [key,amount]of Object.entries(row.amounts))combined.amounts[key]=(combined.amounts[key]??0)+amount;
+      combined.knownKeys=[...new Set([...combined.knownKeys,...row.knownKeys])];combined.uncertainKeys=[...new Set([...combined.uncertainKeys,...row.uncertainKeys])];
     }
   }
   if(mode==="plan"){
@@ -64,7 +73,7 @@ export function supplementIntake(journal:SupplementJournal,app:AppState,date:str
     }
   }
   return {columns:[...columns.values()].sort((a,b)=>nutrientOrder(a.name)-nutrientOrder(b.name)||a.unit.localeCompare(b.unit)||a.name.localeCompare(b.name)),rows:[...rows.values()],totals,
-    missingCount:[...rows.values()].filter(row=>row.missing).length};
+    portions,missingCount:[...rows.values()].filter(row=>row.missing).length};
 }
 
 // Fallback column vocabulary only. Numeric DV data is not used for comparison.

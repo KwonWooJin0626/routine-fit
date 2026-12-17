@@ -16,10 +16,77 @@ import { SupplementIntakeTable } from "../components/supplement-intake-table";
 import { canonicalNutrientKey,normalizedNutrient } from "../lib/supplement-nutrients";
 import { parseDailyLabelUse,labelDefaultDose } from "../lib/supplement-serving";
 import { compositionSlices,supplementComposition } from "../lib/supplement-composition";
+import { productNutrientComposition,nutrientMassSlices,nutrientShareColor } from "../lib/supplement-nutrient-composition";
 const date="2026-11-09",now=new Date(`${date}T20:00:00+09:00`);
 const app:AppState={version:1,consentAt:now.toISOString(),consentVersion:"2026-10-growth-v1",answers:defaultAnswers,schedule:defaultSchedule,days:[],inbody:[],planner:{setupComplete:true,blocks:[],templates:[]}};
 const product=(patch:Partial<SupplementProduct>={})=>supplementProductSchema.parse({id:"vitamin",name:"등록 제품",dose:"1캡슐",startDate:"2026-11-01",weekdays:[0,1,2,3,4,5,6],slots:[{id:"morning",anchor:"fixed",time:"09:00",offset:0}],...patch});
 const registered=()=>applySupplementCommand(emptySupplementJournal(),{action:"save",product:product()},app,now);
+
+test("개별 제품은 성분별 무게 비중을 보이고 전체에서는 같은 영양소를 합산한다",()=>{
+ const a=product({id:"a",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null},{name:"Magnesium",amount:50,unit:"mg",dailyValuePercent:null},{name:"Zinc",amount:10,unit:"mg",dailyValuePercent:null}]}});
+ const b=product({id:"b",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"비타민 C",amount:300,unit:"mg",dailyValuePercent:null}]}});
+ const intake=supplementIntake({products:[a,b],records:[]},app,date,"plan"),single=productNutrientComposition(intake,"a"),all=productNutrientComposition(intake);
+ assert.equal(single.totalMilligrams,160);assert.deepEqual(single.included.map(e=>e.percent),[62.5,31.25,6.25]);
+ assert.equal(all.totalMilligrams,460);assert.equal(all.included.find(e=>e.key==="vitamin_c|mg")?.amount,400);
+ assert.ok(Math.abs(all.included.reduce((sum,e)=>sum+e.percent!,0)-100)<1e-9);
+ assert.equal(productNutrientComposition(intake,"b").included[0].percent,100);
+ assert.equal(productNutrientComposition(intake,"missing").totalMilligrams,0);
+ assert.equal(nutrientShareColor({name:"Vitamin C",unit:"g"}),nutrientShareColor({name:"비타민 C",unit:"mg"}));
+ assert.notEqual(nutrientShareColor({name:"Vitamin E",unit:"mg"}),nutrientShareColor({name:"Vitamin B6",unit:"mg"}));
+});
+
+test("포함관계를 모르는 혼합물 총량을 개별 성분과 임의로 합산하지 않는다",()=>{
+ const p=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Proprietary herbal blend",amount:500,unit:"mg",dailyValuePercent:null},{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null}]}});
+ const result=productNutrientComposition(supplementIntake({products:[p],records:[]},app,date,"plan"));
+ assert.equal(result.totalMilligrams,100);assert.equal(result.separate.length,1);assert.match(result.separate[0].reason,/포함관계 확인/);
+});
+
+test("질량은 환산하되 활성·등가·균수·열량 단위와 미확인 성분은 비율에 임의 합산하지 않는다",()=>{
+ const p=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:[
+  {name:"Vitamin C",amount:.1,unit:"g",dailyValuePercent:null},{name:"Vitamin D",amount:25,unit:"μg",dailyValuePercent:null},
+  {name:"Vitamin A",amount:1500,unit:"μg RAE",dailyValuePercent:null},{name:"Folate",amount:400,unit:"μg DFE",dailyValuePercent:null},
+  {name:"Niacin",amount:20,unit:"mg NE",dailyValuePercent:null},{name:"Vitamin E",amount:100,unit:"IU",dailyValuePercent:null},
+  {name:"유산균",amount:1e9,unit:"CFU",dailyValuePercent:null},{name:"Calories",amount:20,unit:"kcal",dailyValuePercent:null},
+  {name:"Zinc",amount:0,unit:"mg",dailyValuePercent:null}]}});
+ const intake=supplementIntake({products:[p,product({id:"unknown",label:undefined})],records:[]},app,date,"plan"),composition=productNutrientComposition(intake);
+ assert.equal(composition.totalMilligrams,100.025);assert.equal(composition.included.length,2);assert.equal(composition.separate.length,7);
+ assert.equal(composition.missingProducts,1);assert.ok(composition.separate.every(e=>e.percent===undefined));
+ assert.equal(productNutrientComposition(intake,"unknown").entries.length,0);
+});
+
+test("상위·하위 성분은 같은 제공량 안에서만 중복 제외하며 다른 제품의 성분은 유지한다",()=>{
+ const oil=product({id:"oil",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Omega-3",amount:1000,unit:"mg",dailyValuePercent:null},{name:"EPA",amount:600,unit:"mg",dailyValuePercent:null},{name:"DHA",amount:300,unit:"mg",dailyValuePercent:null}]}});
+ const epa=product({id:"epa",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"EPA",amount:200,unit:"mg",dailyValuePercent:null}]}});
+ const composition=productNutrientComposition(supplementIntake({products:[oil,epa],records:[]},app,date,"plan"));
+ assert.equal(composition.totalMilligrams,1200);
+ const combined=composition.included.find(e=>e.key==="epa|mg")!;
+ assert.equal(combined.amount,800);assert.equal(combined.includedAmount,200);assert.equal(combined.excludedAmount,600);
+ assert.equal(composition.separate.find(e=>e.key==="dha|mg")?.amount,300);
+ const protein=product({id:"protein",dose:"1",label:{servingSize:1,servingUnit:"스쿱",facts:[{name:"Protein",amount:10,unit:"g",dailyValuePercent:null},{name:"L-Leucine",amount:2,unit:"g",dailyValuePercent:null}]}});
+ const leucine=product({id:"leucine",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"L-Leucine",amount:3,unit:"g",dailyValuePercent:null}]}});
+ assert.equal(productNutrientComposition(supplementIntake({products:[protein,leucine],records:[]},app,date,"plan")).totalMilligrams,13000);
+});
+
+test("같은 제품의 서로 다른 기록 성분표도 각각 중복을 판별하며 과거 기록을 바꾸지 않는다",()=>{
+ const p=product({id:"changing",dose:"1",slots:[{id:"morning",anchor:"fixed",time:"09:00",offset:0},{id:"evening",anchor:"fixed",time:"18:00",offset:0}],label:{servingSize:1,servingUnit:"정",facts:[{name:"Omega-3",amount:1000,unit:"mg",dailyValuePercent:null},{name:"EPA",amount:600,unit:"mg",dailyValuePercent:null}]}});
+ let journal=applySupplementCommand({products:[p],records:[]},{action:"record",productId:p.id,date,slotId:"morning",status:"taken"},app,new Date(`${date}T10:00:00+09:00`));
+ journal=applySupplementCommand(journal,{action:"save",product:{...p,label:{servingSize:1,servingUnit:"정",facts:[{name:"EPA",amount:200,unit:"mg",dailyValuePercent:null}]}}},app,now);
+ journal=applySupplementCommand(journal,{action:"record",productId:p.id,date,slotId:"evening",status:"taken"},app,now);
+ const original=JSON.stringify(journal),intake=supplementIntake(journal,app,date,"actual"),composition=productNutrientComposition(intake);
+ assert.equal(intake.rows.length,1);assert.equal(intake.portions.length,2);assert.equal(intake.totals["epa|mg"],800);
+ assert.equal(composition.totalMilligrams,1200);assert.equal(composition.included.find(e=>e.key==="epa|mg")?.includedAmount,200);
+ assert.equal(JSON.stringify(journal),original);
+ assert.equal(productNutrientComposition(supplementIntake(journal,app,"2026-11-10","actual")).entries.length,0);
+});
+
+test("기타 성분 묶음은 무게와 비율을 보존하며 같은 라벨의 별칭 중복은 분모에서 제외한다",()=>{
+ const p=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:Array.from({length:8},(_,i)=>({name:`성분 ${i}`,amount:i+1,unit:"mg" as const,dailyValuePercent:null}))}});
+ const composition=productNutrientComposition(supplementIntake({products:[p],records:[]},app,date,"plan")),slices=nutrientMassSlices(composition);
+ assert.equal(slices.length,6);assert.equal(slices.at(-1)?.name,"기타 3종");assert.equal(slices.at(-1)?.amount,6);assert.ok(Math.abs(slices.reduce((sum,s)=>sum+s.percent,0)-100)<1e-9);
+ const duplicate=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null},{name:"비타민 C",amount:100,unit:"mg",dailyValuePercent:null}]}});
+ const result=productNutrientComposition(supplementIntake({products:[duplicate],records:[]},app,date,"plan"));
+ assert.equal(result.totalMilligrams,0);assert.equal(result.entries.length,1);assert.equal(result.entries[0].percent,undefined);
+});
 
 test("제품별 비중은 같은 영양소·단위로 환산하고 다른 성분이나 미확인 제품을 분모에 섞지 않는다",()=>{
  const a=product({id:"a",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null},{name:"Vitamin D",amount:25,unit:"μg",dailyValuePercent:null}]}});
