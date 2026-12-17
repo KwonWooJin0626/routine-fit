@@ -17,10 +17,91 @@ import { canonicalNutrientKey,normalizedNutrient } from "../lib/supplement-nutri
 import { parseDailyLabelUse,labelDefaultDose } from "../lib/supplement-serving";
 import { compositionSlices,supplementComposition } from "../lib/supplement-composition";
 import { productNutrientComposition,nutrientMassSlices,nutrientShareColor } from "../lib/supplement-nutrient-composition";
+import { recommendedIntake,referenceNutrientComposition,referenceCompositionSlices,referenceAges } from "../lib/supplement-reference-intakes";
 const date="2026-11-09",now=new Date(`${date}T20:00:00+09:00`);
 const app:AppState={version:1,consentAt:now.toISOString(),consentVersion:"2026-10-growth-v1",answers:defaultAnswers,schedule:defaultSchedule,days:[],inbody:[],planner:{setupComplete:true,blocks:[],templates:[]}};
 const product=(patch:Partial<SupplementProduct>={})=>supplementProductSchema.parse({id:"vitamin",name:"등록 제품",dose:"1캡슐",startDate:"2026-11-01",weekdays:[0,1,2,3,4,5,6],slots:[{id:"morning",anchor:"fixed",time:"09:00",offset:0}],...patch});
 const registered=()=>applySupplementCommand(emptySupplementJournal(),{action:"save",product:product()},app,now);
+
+const referenceTarget:UpperTarget={age:"19-29",sex:"male",stage:"general"};
+test("권장·충분섭취량은 EAR·UL이 아닌 2025 KDRI의 연령·성별 값을 선택한다",()=>{
+ const c=(name:string,unit="mg")=>({name,unit});
+ assert.equal(recommendedIntake(c("Magnesium"),referenceTarget).value,360);
+ assert.equal(recommendedIntake(c("Magnesium"),{...referenceTarget,age:"30-49"}).value,380);
+ assert.equal(recommendedIntake(c("Magnesium"),{...referenceTarget,sex:"female"}).value,280);
+ assert.equal(recommendedIntake(c("Vitamin A","μg RAE"),referenceTarget).value,800);
+ assert.equal(recommendedIntake(c("Vitamin A","μg RAE"),{...referenceTarget,sex:"female"}).value,650);
+ assert.equal(recommendedIntake(c("Vitamin D","μg"),{...referenceTarget,age:"65-74"}).value,15);
+ assert.equal(recommendedIntake(c("Vitamin D","μg"),referenceTarget).kind,"AI");
+ assert.equal(recommendedIntake(c("Iron"),{...referenceTarget,sex:"female",age:"50-64"}).value,7);
+ assert.equal(recommendedIntake(c("Protein","g"),referenceTarget).value,65);
+ assert.equal(recommendedIntake(c("Fiber","g"),{...referenceTarget,sex:"female",age:"50-64"}).value,25);
+ for(const age of referenceAges)for(const sex of ["male","female"] as const)for(const name of ["Vitamin A","Vitamin C","Vitamin D","Vitamin E","Vitamin K","Thiamin","Riboflavin","Niacin","Vitamin B6","Folate","Vitamin B12","Biotin","Pantothenic Acid","Choline","Calcium","Phosphorus","Sodium","Potassium","Magnesium","Iron","Zinc","Copper","Fluoride","Manganese","Iodine","Selenium","Molybdenum","Chromium","Carbohydrates","Fiber","Protein"]){
+  const ref=recommendedIntake(c(name),{age,sex,stage:"general"});assert.ok(ref.value!>0,`${name} ${age} ${sex}`);assert.ok(ref.page);assert.ok(ref.kind);
+ }
+});
+
+test("임의의 공통·성별 기준을 적용하지 않고 임신·수유 부가량과 분기 보류를 구분한다",()=>{
+ const c={name:"Vitamin C",unit:"mg"};
+ assert.equal(recommendedIntake(c,{...referenceTarget,age:"adult"}).value,undefined);
+ assert.equal(recommendedIntake(c,{...referenceTarget,sex:"all"}).value,undefined);
+ const pregnant:UpperTarget={...referenceTarget,sex:"female",stage:"pregnant"};
+ assert.equal(recommendedIntake(c,pregnant).value,110);
+ assert.equal(recommendedIntake({name:"Folate",unit:"μg DFE"},pregnant).value,620);
+ assert.equal(recommendedIntake({name:"Magnesium",unit:"mg"},pregnant).value,320);
+ assert.equal(recommendedIntake({name:"Protein",unit:"g"},pregnant).value,undefined);
+ assert.equal(recommendedIntake(c,{...pregnant,sex:"male"}).value,undefined);
+ assert.equal(recommendedIntake(c,{...pregnant,age:"15-18"}).value,undefined);
+ assert.equal(recommendedIntake(c,{...pregnant,age:"65-74"}).value,undefined);
+ assert.equal(recommendedIntake({name:"Protein",unit:"g"},{...pregnant,stage:"lactating"}).value,80);
+});
+
+test("단백질의 질량 대신 각 기준 대비 비율을 독립 계산하고 도넛에서만 다시 정규화한다",()=>{
+ const p=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Protein",amount:32.5,unit:"g",dailyValuePercent:null},{name:"Vitamin C",amount:50,unit:"mg",dailyValuePercent:null},{name:"Vitamin D",amount:5,unit:"μg",dailyValuePercent:null}]}});
+ const result=referenceNutrientComposition(supplementIntake({products:[p],records:[]},app,date,"plan"),null,referenceTarget);
+ assert.equal(result.compared.length,3);assert.ok(result.compared.every(e=>e.ratio===50));
+ assert.ok(result.compared.every(e=>Math.abs(e.share!-100/3)<1e-9));
+ assert.ok(Math.abs(referenceCompositionSlices(result).reduce((sum,s)=>sum+s.percent,0)-100)<1e-9);
+});
+
+test("전체·개별 제품과 실제 기록의 제공량을 구분하고 과거 스냅샷을 사용한다",()=>{
+ const a=product({id:"a",dose:"2",label:{servingSize:2,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null}]}}),b=product({id:"b",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"비타민 C",amount:.3,unit:"g",dailyValuePercent:null}]}});
+ let journal={products:[a,b],records:[] as ReturnType<typeof emptySupplementJournal>["records"]};
+ const plan=supplementIntake(journal,app,date,"plan");
+ assert.equal(referenceNutrientComposition(plan,null,referenceTarget).compared[0].ratio,400);
+ assert.equal(referenceNutrientComposition(plan,"a",referenceTarget).compared[0].ratio,100);
+ journal=applySupplementCommand(journal,{action:"record",productId:"a",date,slotId:"morning",status:"taken",dose:"1"},app,now);
+ journal.products=[];
+ const actual=referenceNutrientComposition(supplementIntake(journal,app,date,"actual"),null,referenceTarget);
+ assert.equal(actual.compared[0].ratio,50);assert.equal(actual.scope.rows[0].id,"a");
+ assert.equal(referenceNutrientComposition(plan,"missing",referenceTarget).compared.length,0);
+});
+
+test("RAE·DFE·NE·α-TE를 질량과 혼동하지 않고 무기질만 질량 단위를 환산한다",()=>{
+ const facts=([{name:"Vitamin A",amount:800,unit:"μg RAE"},{name:"Folate",amount:400,unit:"μg DFE"},{name:"Niacin",amount:14,unit:"mg NE"},{name:"Copper",amount:.85,unit:"mg"},{name:"Vitamin E",amount:12,unit:"mg α-TE"},{name:"Vitamin D",amount:400,unit:"IU"},{name:"Lutein",amount:20,unit:"mg"}] as const).map(f=>({...f,dailyValuePercent:null}));
+ const p=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts}});
+ const result=referenceNutrientComposition(supplementIntake({products:[p],records:[]},app,date,"plan"),null,referenceTarget);
+ assert.equal(result.compared.length,5);assert.ok(result.compared.every(e=>Math.abs(e.ratio!-100)<1e-9));assert.equal(result.separate.length,2);
+ const plain=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:([{name:"Vitamin A",amount:800,unit:"μg"},{name:"Folate",amount:400,unit:"μg"},{name:"Vitamin E",amount:12,unit:"mg"},{name:"Niacin",amount:14,unit:"mg"},{name:"EPA",amount:250,unit:"mg"},{name:"DHA",amount:250,unit:"mg"}] as const).map(f=>({...f,dailyValuePercent:null}))}});
+ const held=referenceNutrientComposition(supplementIntake({products:[plain],records:[]},app,date,"plan"),null,referenceTarget);assert.equal(held.compared.length,0);assert.equal(held.separate.length,6);
+});
+
+test("권장량 100% 초과를 상한 경고로 바꾸지 않고 실제 상한 초과를 유지한다",()=>{
+ const p=product({dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:1000,unit:"mg",dailyValuePercent:null}]}});
+ const intake=supplementIntake({products:[p],records:[]},app,date,"plan"),entry=referenceNutrientComposition(intake,null,referenceTarget).compared[0];
+ assert.equal(entry.ratio,1000);assert.equal(entry.share,100);
+ assert.notEqual(bilateralUpperStatus(entry.column,1000,false,referenceTarget).level,"high");
+ assert.equal(bilateralUpperStatus(entry.column,2500,false,referenceTarget).level,"high");
+});
+
+test("미확인 제품의 누락과 0 함량을 도넛의 확정된 0% 또는 완성된 합계로 오인하지 않는다",()=>{
+ const a=product({id:"a",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null}]}}),unknown=product({id:"unknown",label:undefined});
+ const result=referenceNutrientComposition(supplementIntake({products:[a,unknown],records:[]},app,date,"plan"),null,referenceTarget);
+ assert.equal(result.missingProducts,1);assert.equal(result.compared[0].incomplete,true);assert.equal(result.compared[0].ratio,100);
+ const zero=product({...a,label:{...a.label!,facts:[{...a.label!.facts[0],amount:0}]}});
+ const z=referenceNutrientComposition(supplementIntake({products:[zero],records:[]},app,date,"plan"),null,referenceTarget);
+ assert.equal(z.compared[0].ratio,0);assert.equal(z.compared[0].share,undefined);assert.deepEqual(referenceCompositionSlices(z),[]);
+});
 
 test("개별 제품은 성분별 무게 비중을 보이고 전체에서는 같은 영양소를 합산한다",()=>{
  const a=product({id:"a",dose:"1",label:{servingSize:1,servingUnit:"정",facts:[{name:"Vitamin C",amount:100,unit:"mg",dailyValuePercent:null},{name:"Magnesium",amount:50,unit:"mg",dailyValuePercent:null},{name:"Zinc",amount:10,unit:"mg",dailyValuePercent:null}]}});
