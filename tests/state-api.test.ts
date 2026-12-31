@@ -74,3 +74,14 @@ test("기상 스냅샷과 제안 피드백은 계정 API에서 저장·복원되
   assert.equal((await handlers.PUT(request({state:next,revision:0}))).status,409);
   login("another-user");assert.equal((await (await handlers.GET()).json()).state,null);
 });
+test("일부 항목만 답한 이전 저장 데이터도 그대로 불러오고 다시 저장한다", async () => {
+  const { handlers, login, rows } = setup(); login("user-a");
+  const old = { ...state, answers: { ...state.answers, safetyResponses: { conditions: "no", age: "yes" } }, activityJournal: { records: [], receipts: [{ key: "123e4567-e89b-12d3-0456-426614174000", hash: "synthetic" }] } };
+  rows.set("user-a", { payload: JSON.stringify(old), revision: 1 });
+  const loaded = await handlers.GET();
+  assert.equal(loaded.status, 200);
+  const body = await loaded.json();
+  assert.deepEqual(body.state, old);
+  assert.equal((await handlers.PUT(request({ state: body.state, revision: 1 }))).status, 200);
+  assert.deepEqual(JSON.parse(rows.get("user-a")!.payload), old);
+});

@@ -12,7 +12,7 @@ import { morningRecordSchema,morningFeedbackSchema } from "./morning-model";
 export const answersSchema = z.object({
   basic: basicProfileSchema.optional(),
   activities: activityPreferencesSchema.optional(),
-  safetyResponses:z.record(z.enum(["conditions","medicines","pregnancy","surgery","allergy","age"]),z.string().max(20)).optional(),
+  safetyResponses:z.partialRecord(z.enum(["conditions","medicines","pregnancy","surgery","allergy","age"]),z.string().max(20)).optional(),
   name: z.string().trim().min(1).max(24),
   planningStyle: z.enum(["spontaneous","planned"]).optional(),
   age: z.enum(["18-29", "30-39", "40-49", "50-64", "65+"]),
@@ -134,7 +134,7 @@ export type TimelineItem = z.infer<typeof timelineSchema>;
 export const daySchema = z.object({
   recommendation:recommendationMetaSchema.optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), routines: z.array(routineSchema).max(20).refine(rows => new Set(rows.map(r => r.id)).size === rows.length, "같은 루틴을 중복해서 담을 수 없어요."),
-  statuses: z.record(z.enum(["done", "partial", "skipped"])), notes: z.record(z.string().max(150)).default({}),
+  statuses: z.record(z.string(), z.enum(["done", "partial", "skipped"])), notes: z.record(z.string(), z.string().max(150)).default({}),
   activityFeedback:z.record(z.string().max(100),activityFeedbackSchema).refine(v=>Object.keys(v).length<=20,"활동 기록이 너무 많아요.").optional(),
   checkin: checkinSchema, generation: z.number().int().min(0).max(1000000).optional(), mode: z.enum(["core", "full"]), timeline: z.array(timelineSchema).max(150), warnings: z.array(z.string().max(300)).max(100),
   planningContext:z.object({burdenKnown:z.boolean().optional(),date:plannerDateSchema,scheduledMinutes:z.number().min(0).max(1440),mental:z.number().min(1).max(5),physical:z.number().min(1).max(5),effectiveMinutes:z.number().min(0).max(240),importedIds:z.array(z.string().max(80)).max(40)}).optional(),

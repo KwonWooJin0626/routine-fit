@@ -13,7 +13,7 @@ export const PET_FULLNESS_DECAY_PER_HOUR=PET_FULLNESS_DECAY_PER_MINUTE*60;
 export const PET_IDLE_STAMINA_PER_HOUR=1;
 export const PET_IDLE_STRESS_PER_HOUR=.1;
 export const PET_IDLE_RECOVERY_MINUTES_PER_DAY=360;
-export const petSourceSchema=z.object({kind:z.enum(["routine","planner","todo","sleep","manual"]),id:z.string().min(1).max(150),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),sessionId:z.string().uuid().optional()}).strict().refine(s=>!s.sessionId||s.kind==="todo","추가 실천 ID는 To-do 기록에만 사용할 수 있어요.");
+export const petSourceSchema=z.object({kind:z.enum(["routine","planner","todo","sleep","manual"]),id:z.string().min(1).max(150),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),sessionId:z.guid().optional()}).strict().refine(s=>!s.sessionId||s.kind==="todo","추가 실천 ID는 To-do 기록에만 사용할 수 있어요.");
 export type PetSource=z.infer<typeof petSourceSchema>;
 export const executionPlanSchema=z.object({source:petSourceSchema,minutes:z.number().min(0).max(1440),capturedAt:z.string().datetime(),start:z.string().datetime().optional(),end:z.string().datetime().optional(),mental:z.number().int().min(1).max(5).optional(),physical:z.number().int().min(1).max(5).optional(),canonicalId:z.string().max(100).optional(),family:z.string().max(40).optional(),effect:z.enum(effectTypes).optional()}).strict();
 export type ExecutionPlan=z.infer<typeof executionPlanSchema>;
@@ -42,9 +42,9 @@ export const petCommandSchema=z.discriminatedUnion("action",[
   z.object({action:z.literal("adopt"),name:z.string().trim().min(1).max(20)}).strict(),
   z.object({action:z.literal("bathe")}).strict(),
   z.object({action:z.literal("buy"),item:z.enum(["bone","meat","star","soap"])}).strict(),
-  z.object({action:z.literal("care_start"),id:z.string().uuid(),kind:z.enum(["feed","brush","bath"]),item:z.enum(["bone","meat","star"]).optional()}).strict(),
-  z.object({action:z.literal("care_complete"),id:z.string().uuid()}).strict(),
-  z.object({action:z.literal("care_cancel"),id:z.string().uuid()}).strict(),
+  z.object({action:z.literal("care_start"),id:z.guid(),kind:z.enum(["feed","brush","bath"]),item:z.enum(["bone","meat","star"]).optional()}).strict(),
+  z.object({action:z.literal("care_complete"),id:z.guid()}).strict(),
+  z.object({action:z.literal("care_cancel"),id:z.guid()}).strict(),
   z.object({action:z.literal("record"),record:executionInputSchema}).strict(),
   z.object({action:z.literal("edit"),id:z.string().min(1).max(100),record:executionInputSchema}).strict(),
   z.object({action:z.literal("cancel"),id:z.string().min(1).max(100),replacementStatus:z.literal("skipped").optional()}).strict(),
@@ -53,6 +53,6 @@ export const petCommandSchema=z.discriminatedUnion("action",[
   z.object({action:z.literal("reset"),confirm:z.literal("강아지 새로 시작")}).strict(),
 ]);
 export type PetCommand=z.infer<typeof petCommandSchema>;
-export const petRequestSchema=z.object({key:z.string().uuid(),revision:z.number().int().min(0),appRevision:z.number().int().min(1),command:petCommandSchema}).strict();
+export const petRequestSchema=z.object({key:z.guid(),revision:z.number().int().min(0),appRevision:z.number().int().min(1),command:petCommandSchema}).strict();
 export type PetRequest=z.infer<typeof petRequestSchema>;
 export class PetError extends Error{constructor(message:string,public status=400){super(message);}}
