@@ -7,21 +7,26 @@ import { parseSupplementPhoto } from "@/lib/supplement-label-photo";
 import { supplementLabelSchema,type SupplementLabel } from "@/lib/supplement-label";
 import { supplementSourceUrl } from "@/lib/supplement-source-url";
 import { supplementNihQuery } from "@/lib/supplement-query";
+import { supplementLookupFailure,type SupplementLookupFailure } from "@/lib/supplement-lookup-failure";
 
 export function SupplementPhotoImport({url,name,onApply}:{url:string;name:string;onApply:(label:SupplementLabel,name?:string)=>void}){
   const run=useRef(0);
   const [result,setResult]=useState<{label:SupplementLabel;omitted?:number;name?:string}|null>(null);
   const [working,setWorking]=useState<"photo"|"barcode"|"web"|null>(null);
-  const [message,setMessage]=useState("");
+  const [message,setMessageText]=useState("");
+  const [needsLogin,setNeedsLogin]=useState(false);
   const [upc,setUpc]=useState("");
   const [matches,setMatches]=useState<{name:string;pack?:string;label:SupplementLabel}[]>([]);
   useEffect(()=>{run.current++;setResult(null);setMatches([]);setMessage("");setWorking(null);},[name,url]);
   useEffect(()=>()=>{run.current++;},[]);
 
+  function setMessage(text:string){setMessageText(text);setNeedsLogin(false);}
+  function showFailure(failure:SupplementLookupFailure){setMessageText(failure.text);setNeedsLogin(!!failure.login);}
+
   async function findNihMatches(query:string,id:number){
     try{
       const response=await fetch("/api/supplement-label?"+new URLSearchParams({name:query,live:"1"}),{cache:"no-store",signal:AbortSignal.timeout(13000)});
-      if(!response.ok)return null;
+      if(!response.ok)return supplementLookupFailure(response.status);
       const {products}=await response.json();
       if(run.current!==id||!Array.isArray(products))return false;
       const found=products.flatMap(product=>{
@@ -30,7 +35,7 @@ export function SupplementPhotoImport({url,name,onApply}:{url:string;name:string
       });
       setMatches(found);
       return found.length>0;
-    }catch{return null;}
+    }catch{return supplementLookupFailure();}
   }
 
   async function findOnWeb(skipNih=false){
@@ -44,12 +49,13 @@ export function SupplementPhotoImport({url,name,onApply}:{url:string;name:string
       if(!skipNih){
         const nih=await findNihMatches(supplementNihQuery(name,url),id);
         if(run.current!==id)return;
-        if(nih===null){setMessage("NIH 조회에 연결하지 못했어요. 제품이 없다는 의미는 아니에요. 잠시 후 다시 조회해 주세요.");return;}
+        if(typeof nih==="object"){showFailure(nih);return;}
         if(nih){setMessage("NIH 성분표 후보를 찾았어요. 입력한 상품과 브랜드·함량·제형·포장 수량이 같은 제품을 골라 주세요. 링크와 자동으로 일치 판정한 결과는 아니에요.");return;}
       }
       if(run.current!==id)return;
       const response=await fetch("/api/supplement-web-search",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({name,url:url||undefined}),signal:AbortSignal.timeout(38000)});
+      if(response.status===401){if(run.current===id)showFailure(supplementLookupFailure(401));return;}
       const {product,error,reason}=await response.json();
       if(run.current!==id)return;
       const label=supplementLabelSchema.safeParse(product?.label);
@@ -73,7 +79,7 @@ export function SupplementPhotoImport({url,name,onApply}:{url:string;name:string
     setWorking("barcode");
     try{
       const response=await fetch("/api/supplement-label?"+new URLSearchParams({upc}),{signal:AbortSignal.timeout(16000)});
-      if(!response.ok)throw Error();
+      if(!response.ok){if(run.current===id)showFailure(supplementLookupFailure(response.status));return;}
       const {product}=await response.json();
       if(run.current!==id)return;
       const label=supplementLabelSchema.safeParse({...product?.label});
@@ -83,7 +89,7 @@ export function SupplementPhotoImport({url,name,onApply}:{url:string;name:string
       }
       setResult({label:label.data,name:product.name});
     }catch{
-      if(run.current===id)setMessage("바코드를 조회하지 못했어요. 잠시 후 다시 시도하거나 사진을 올려 주세요.");
+      if(run.current===id)showFailure(supplementLookupFailure());
     }finally{
       if(run.current===id)setWorking(null);
     }
@@ -139,7 +145,7 @@ export function SupplementPhotoImport({url,name,onApply}:{url:string;name:string
       }}/>
     </label>
     {working&&<p role="status">{working==="photo"?"사진에서 성분표를 읽고 있어요…":working==="web"?"실시간으로 제품 성분표를 찾고 있어요…":"NIH 성분표를 조회하고 있어요…"}</p>}
-    {message&&<p role="status">{message}</p>}
+    {message&&<p role="status">{message}{needsLogin&&<> <a className="text-link" href="/sign-in" target="_blank" rel="noopener">로그인하기 (새 탭)</a></>}</p>}
     {matches.length>0&&<><ul>
       {matches.map(match=><li key={match.label.dsldId??match.label.upc??match.name}>
         <button type="button" className="text-link" disabled={!!working} onClick={()=>{setResult(match);setMatches([]);setMessage("");}}>
