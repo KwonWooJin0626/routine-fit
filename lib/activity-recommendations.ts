@@ -52,7 +52,7 @@ export function recommendActivities(a:Answers,c:Checkin,history:Day[],date:strin
     if(p.domain==="exercise"&&adjustment.level!=="hold"&&(low||feedback==="condition"))continue;
     if(remaining<1)continue;
     const reduce=feedback==="time"||feedback==="hard"||prior.some(x=>x.note==="time");
-    const minutes=Math.min(goal,remaining,low?5:120,(p.current==="none"||p.current==="unknown"||(p.domain==="exercise"&&p.fields.experience==="first"))?10:120,reduce?Math.max(1,Math.floor((prior[0]?.r.minutes??goal)/2)):120);
+    const minutes=Math.min(goal,remaining,low?5:120,(p.current==="none"||(p.domain==="exercise"&&p.fields.experience==="first"))?10:120,reduce?Math.max(1,Math.floor((prior[0]?.r.minutes??goal)/2)):120);
     const r=activityRoutine(p,minutes),overhead=p.domain==="exercise"&&adjustment.level!=="hold"?Number(p.fields.overhead??0):0;
     if(overhead+minutes>remaining){if(overhead>=remaining)continue;r.minutes=remaining-overhead;}
     remaining-=r.minutes+overhead;

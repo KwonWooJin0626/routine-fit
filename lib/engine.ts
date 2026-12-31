@@ -2,6 +2,7 @@ import { type Answers, type Checkin, type Day, type Inbody, type Routine, type S
 import { MAX_DAILY_ROUTINES, recommendCore } from "./routine-catalog";
 import { recommendActivities } from "./activity-recommendations";
 import { recommendGrowth } from "./growth-routines";
+import { growthWindow } from "./growth-library";
 import { selectPersonalizedRoutines } from "./recommendation-ranker";
 import type { RecommendationOptions,RecommendationAudit } from "./recommendation-model";
 
@@ -112,11 +113,13 @@ export function buildTimeline(routines: Routine[], s: Schedule,notBefore=0): { t
     const caffeineEnd = Math.max(wake + 30, bed - 6 * 60);
     const anchor=r.activity?.domain&&r.when==="하루 시작"?wake+30:r.activity&&r.when==="하루 마무리"?bed-r.minutes-20:r.activity&&r.when==="식사 후"?afterMeal:undefined;
     const customTime = r.preferredTime ? absolute(r.preferredTime) : undefined;
-    const sleepPrep = !r.activity && r.category === "sleep" && r.id !== "sleep-caffeine" && r.source !== "custom";
+    const window = customTime===undefined&&!r.activity ? growthWindow(r,wake,bed,afterMeal) : undefined;
+    const sleepPrep = !r.activity && !r.id.startsWith("growth-") && r.category === "sleep" && r.id !== "sleep-caffeine" && r.source !== "custom";
     const afterFood = r.category === "move" && (r.id === "move-break" || r.id === "move-outside");
-    const pref = customTime ?? anchor ?? (r.id === "sleep-caffeine" ? caffeineEnd - 30 : sleepPrep ? bed - 10 : r.category === "food" && meal ? absolute(meal.start) - s.buffer - r.minutes : afterFood ? afterMeal : s.peak === "morning" ? wake + 3 * 60 : s.peak === "afternoon" ? wake + 8 * 60 : bed - 3 * 60);
-    const min = Math.max(notBefore,customTime !== undefined ? wake : afterFood ? afterMeal : sleepPrep ? Math.max(wake, bed - 60) : wake);
-    const max = customTime !== undefined ? bed : r.id === "sleep-caffeine" ? caffeineEnd : r.category === "food" && meal ? absolute(meal.start) : bed;
+    const pref = customTime ?? anchor ?? window?.preferred ?? (r.id === "sleep-caffeine" ? caffeineEnd - 30 : sleepPrep ? bed - 10 : r.category === "food" && meal ? absolute(meal.start) - s.buffer - r.minutes : afterFood ? afterMeal : s.peak === "morning" ? wake + 3 * 60 : s.peak === "afternoon" ? wake + 8 * 60 : bed - 3 * 60);
+    const strict = r.source !== "catalog" ? window : undefined;
+    const min = Math.max(notBefore,strict ? strict.min : customTime !== undefined ? wake : afterFood ? afterMeal : sleepPrep ? Math.max(wake, bed - 60) : wake);
+    const max = strict ? strict.max : customTime !== undefined ? bed : r.id === "sleep-caffeine" ? caffeineEnd : r.category === "food" && meal ? absolute(meal.start) : bed;
     const slot = find(Math.min(bed - slotMinutes, Math.max(wake, pref)), slotMinutes, min, max);
     if (slot === null) warnings.push(`“${r.title}”를 넣을 시간이 부족해요. 대체 행동을 확인해주세요.`);
     else {
