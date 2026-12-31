@@ -24,6 +24,9 @@
 .sp-editor-heading p{font-size:12px;line-height:1.6;color:#64748b;margin:8px 0 0}
 .sp-editor-content{flex:1;min-height:0;overflow:auto;padding:16px;overscroll-behavior:contain}
 .sp-editor-footer{flex:none;background:#fff;border-top:1px solid #e7ebf2;padding:12px}
+.sp-save-warning,.sp-save-error{margin:0 0 10px;padding:9px 12px;border-radius:10px;font-size:12px;line-height:1.6;max-height:120px;overflow:auto;white-space:pre-line}
+.sp-save-warning{background:#fff8e1;border:1px solid #ecdba6;color:#6b5312}.sp-save-warning ul{margin:2px 0 0;padding-left:16px}
+.dialog-fixed-footer>:is(.sp-save-warning,.sp-save-error){margin-top:10px}
 .sp-editor-footer .dialog-actions{margin:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .sp-editor-footer .button{min-height:44px;font-size:12px;padding:8px 10px}
 .sp-inline-editor .sp-block-preview{padding:10px;margin-bottom:12px}
