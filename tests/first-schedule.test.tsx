@@ -51,6 +51,7 @@ test("계정 상태 스키마는 첫 일정 진행 상태를 왕복 보존하고
 test("첫 안내는 실제 행동과 선택적 강아지를 설명하고 미래 실천을 유도하지 않는다",()=>{
  const props={resuming:false,busy:false,canCheck:false,onStart(){},onLater(){},onDone(){},onChecks(){},onPet(){}};
  const welcome=renderToStaticMarkup(createElement(FirstScheduleGuide,{...props,phase:"welcome"}));assert.ok(welcome.includes("첫 일정 등록하기"));assert.ok(welcome.includes("나중에 할게요"));
- const saved=renderToStaticMarkup(createElement(FirstScheduleGuide,{...props,phase:"saved",title:"수업"}));assert.ok(saved.includes("일정을 마친 뒤 실천 기록"));assert.ok(saved.includes('disabled=""'));
- const done=renderToStaticMarkup(createElement(FirstScheduleGuide,{...props,phase:"executed"}));assert.ok(done.includes("입양은 선택"));
+ const saved=renderToStaticMarkup(createElement(FirstScheduleGuide,{...props,phase:"saved"}));assert.ok(saved.includes("일정 하나 더 등록"));assert.ok(!saved.includes("실천 체크 열기"));
+ const ended=renderToStaticMarkup(createElement(FirstScheduleGuide,{...props,phase:"saved",canCheck:true}));assert.ok(ended.includes("실천 체크 열기"));
+ const done=renderToStaticMarkup(createElement(FirstScheduleGuide,{...props,phase:"executed"}));assert.ok(done.includes("강아지 만나기 · 선택"));
 });
