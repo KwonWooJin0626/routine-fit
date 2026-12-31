@@ -25,7 +25,7 @@ try{for(const width of [1440,390]){
  const block=p.locator('.sp-event').filter({hasText:'첫 수업'});await block.waitFor();assert.equal(await block.getAttribute('data-execution'),'planned');assert.equal(await p.locator('.sp-event.is-first-created').count(),1);
  const rect=await block.boundingBox();assert.ok(rect.y>=60&&rect.y+rect.height<=((width===390?844:1000)-65),'new block is visible above the fixed navigation');
  await p.screenshot({path:`outputs/first-schedule/${tag}-${width}-saved.png`,fullPage:true});
- stage='actual execution and optional companion';await block.getByRole('button',{name:/일정 완료/}).click();await p.getByRole('button',{name:'예정대로 했어요 · 반영',exact:true}).click();await p.getByRole('dialog').waitFor({state:'hidden'});
+ stage='actual execution and optional companion';await block.getByRole('button',{name:/일정 완료/}).click();await p.getByRole('button',{name:'예정대로 했어요',exact:true}).click();await p.getByRole('dialog').waitFor({state:'hidden'});
  await guide().getByText('실제 실천까지 기록했어요!',{exact:true}).waitFor();await guide().getByRole('button',{name:'안내 완료',exact:true}).click();await guide().waitFor({state:'hidden'});
  await nav('내 정보');await nav('계획 세우기');assert.equal(await guide().count(),0,'guide stays completed after navigating');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.equal(writes,0);assert.deepEqual(errors,[]);

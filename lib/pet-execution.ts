@@ -21,3 +21,10 @@ export function validExecutionBreaks(r:Timed){
   }
   return true;
 }
+/** The part of a planned time that has passed at `now`, or null when it has not started or is already over. */
+export function plannedUntil(planned:Timed,now:number):{start:string;end:string;breaks?:{start:string;end:string}[]}|null{
+  if(Date.parse(planned.end)<=now||now-Date.parse(planned.start)<60000)return null;
+  const resting=planned.breaks?.find(b=>Date.parse(b.start)<=now&&Date.parse(b.end)>now),end=resting?resting.start:new Date(Math.floor(now/60000)*60000).toISOString();
+  const breaks=planned.breaks?.filter(b=>Date.parse(b.end)<Date.parse(end));
+  return Date.parse(end)-Date.parse(planned.start)<60000?null:{start:planned.start,end,...(breaks?.length?{breaks}:{})};
+}

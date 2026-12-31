@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState,type ReactNode } from "react";
 import { PawPrint,Plus,Sparkles,Utensils,Settings,Eye,Heart } from "lucide-react";
 import { localDate } from "@/lib/model";
 import { effectLabels,PET_SLEEP_FULLNESS_DECAY_PER_MINUTE,PET_FULLNESS_DECAY_PER_MINUTE,type EffectType,type PetCommand,type PetResult,type PetExecution } from "@/lib/pet-model";
@@ -14,7 +14,7 @@ import { Dialog,Input,Toggle } from "./forms";
 import type { ExecutionDraft } from "./execution-confirm-dialog";
 import { PetGameRules } from "./pet-game-rules";
 
-type Props={pet:PetResult|null;busy:boolean;error:string;loading:boolean;onCommand:(c:PetCommand)=>Promise<void>;onRecord:(d:ExecutionDraft)=>void;onCheckin:()=>void;onSettings:()=>void};
+type Props={pet:PetResult|null;busy:boolean;error:string;loading:boolean;onCommand:(c:PetCommand)=>Promise<void>;onRecord:(d:ExecutionDraft)=>void;onCheckin:()=>void;onSettings:()=>void;desk?:{growth:ReactNode;state:ReactNode}};
 
 const timedActivities=["commute","exercise","study","work","growth","social","sleep","rest","leisure","none"] as const satisfies readonly EffectType[];
 const factors=[1,2,4];
@@ -48,7 +48,7 @@ function PetActivityRules(){
     </ul>
   </details>;
 }
-export function PetHome({pet,busy,error,loading,onCommand,onRecord,onCheckin,onSettings}:Props){
+export function PetHome({pet,busy,error,loading,onCommand,onRecord,onCheckin,onSettings,desk}:Props){
   const care=usePetCareActions(pet,busy,onCommand);
   const [adopt,setAdopt]=useState(false),[name,setName]=useState("솜이"),[failure,setFailure]=useState("");
   const doc=pet?.document,v=pet?.view;
@@ -56,6 +56,12 @@ export function PetHome({pet,busy,error,loading,onCommand,onRecord,onCheckin,onS
   if(!doc.visible)return <section className="pet-invite pet-hidden"><PawPrint size={24}/><div><b>{doc.name}는 잠시 쉬고 있어요</b><p>기록은 유지돼요. 설정에서 언제든 다시 볼 수 있어요.</p></div><button className="button secondary" disabled={busy} onClick={()=>void onCommand({action:"settings",name:doc.name,visible:true,reducedMotion:doc.reducedMotion}).catch(()=>{})}><Eye size={16}/>다시 보기</button></section>;
   const hygiene=v.hygiene??petHygiene(doc,new Date(v.evaluatedAt));
   const record=(meal=false)=>onRecord({source:{kind:"manual",id:crypto.randomUUID(),date:localDate()},title:meal?"식사 기록":"오늘의 활동",type:meal?"meal":"rest",minutes:10});
+  // PC: the friend and care, today's condition and growth, then what was reflected, side by side in one window.
+  if(desk)return <div className="desk-sheet desk-pet" data-hygiene={hygiene.dirty?"dirty":"clean"}>
+    <section className="desk-column" aria-label={`${doc.name} 돌보기`}><div className="pet-home-art" data-growth-stage={safelyGrowthStage(v.stats.learningLevel,v.stats.fitnessTotalXP)}><PetCareArt controller={care} name={doc.name} baseState={v.baseState} dirtLevel={hygiene.dirtLevel} reducedMotion={doc.reducedMotion}/></div><p className="desk-pet-mood">{v.baseState==="tired"?"편안히 쉬고 있어요. 쌓은 성장은 그대로예요.":hygiene.dirtLevel===2?"꼬질꼬질해요. 목욕할 시간이에요.":hygiene.dirty?"살짝 꼬질꼬질해요. 목욕하면 보송해져요.":"꼬리를 살랑이며 함께하고 있어요."}</p><PetCarePanel pet={pet!} controller={care}/></section>
+    <section className="desk-column" aria-label="지금 상태와 성장"><div className="desk-column-head"><h2>지금 상태</h2><button className="icon-button" aria-label="강아지 설정" onClick={onSettings}><Settings size={18}/></button></div><PetStats pet={pet}/><div className="pet-actions"><button className="button secondary" disabled={busy} onClick={()=>record(true)}>식사 기록</button><button className="button secondary" disabled={busy} onClick={()=>record()}>활동 기록</button><button className="button secondary" disabled={busy} onClick={onCheckin}>컨디션 기록</button></div>{v.pausedByGap&&<p className="desk-quiet">오랜만이에요. 체력과 포만감은 24시간까지만 줄었어요.</p>}{desk.growth}</section>
+    <section className="desk-column desk-side" aria-label="반영된 기록">{desk.state}<PetActivityRules/></section>
+  </div>;
   return <><section className="pet-home" aria-label="나의 사모예드" data-hygiene={hygiene.dirty?"dirty":"clean"} data-dirt-level={hygiene.dirtLevel}><div className="pet-home-copy"><div className="pet-home-heading"><span className="eyebrow"><PawPrint size={14}/>MY GROWTH COMPANION</span><button className="icon-button" aria-label="사모예드 설정" onClick={onSettings}><Settings size={17}/></button></div><h2>{doc.name}와 함께,<br/><em>작은 실천 하나.</em></h2><p>{v.baseState==="tired"?"지금은 편안하게 쉬고 있어요. 쌓은 성장은 유지돼요. 기록은 나의 속도로 남겨주세요.":"오늘의 작은 기록이 우리를 조금씩 자라게 해요."}</p><PetStats pet={pet}/><div className="pet-actions"><button className="button primary" disabled={busy} onClick={onCheckin}><Sparkles size={15}/>오늘 컨디션 체크</button><button className="button secondary" disabled={busy} onClick={()=>record(true)}><Utensils size={15}/>식사 기록</button><button className="button secondary" disabled={busy} onClick={()=>record()}><Plus size={15}/>활동</button></div><small>계획은 보상에 반영되지 않아요 · 실제 수행 확인 후 반영</small><div className={`pet-hygiene-inline ${hygiene.dirty?"dirty":""}`}><small>{hygiene.dirtLevel===2?"꼬질꼬질해요 · 목욕할 시간이에요.":hygiene.dirty?"살짝 꼬질꼬질해요 · 목욕해주면 보송해져요.":"보송보송해요."}</small><small>{hygiene.lastBathedAt?`마지막 목욕 ${petTime(hygiene.lastBathedAt)}`:"목욕 없이 24시간이 지나면 털에 얼룩이 생겨요."}</small></div></div><div className="pet-home-art" data-growth-stage={safelyGrowthStage(v.stats.learningLevel,v.stats.fitnessTotalXP)}><span className={`pet-mood ${v.baseState}`}>{v.baseState==="tired"?"편안히 쉬는 중":"꼬리 살랑, 함께하는 중"}</span><PetCareArt controller={care} name={doc.name} baseState={v.baseState} dirtLevel={hygiene.dirtLevel} reducedMotion={doc.reducedMotion}/><span className="pet-art-caption">SMALL STEPS, TOGETHER</span></div><PetCarePanel pet={pet!} controller={care}/>{v.pausedByGap&&<p className="pet-away-note">오랜만이에요. 체력·포만감의 자동 변화는 24시간까지만 반영해요. 지금부터 다시 기록해도 괜찮아요.</p>}</section><PetActivityRules/></>;
 }
 function safelyGrowthStage(level:number,power:number){return level>=3||power>=100?"bloom":level>=2||power>=50?"growing":"begin";}
