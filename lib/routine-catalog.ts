@@ -1,6 +1,7 @@
 import type { Answers, Checkin, Day, Inbody, Routine } from "./model";
 import { guidanceForRoutine } from "./routine-guidance";
 import { growthCatalog } from "./growth-routines";
+import { exerciseAdjustment } from "./activity-catalog";
 
 export const MAX_DAILY_ROUTINES = 20;
 export const routineSourceLabel = (r: Routine) => r.source === "custom" ? "직접 만든 루틴" : r.source === "catalog" ? "내가 고른 루틴" : "컨디션 맞춤";
@@ -12,7 +13,10 @@ export function conditionSummary(c: Checkin): string {
 }
 
 export function getRoutineCatalog(a: Answers, c: Checkin, inbody?: Inbody): Routine[] {
-  if(a.basic)return growthCatalog().map(r=>({...r,source:"catalog"}));
+  if(a.basic){
+    const restricted=c.unwell||a.movementLimit||a.activities?.profiles.some(p=>exerciseAdjustment(p).level!=="normal");
+    return growthCatalog().filter(r=>r.category!=="move"||!restricted).map(r=>({...r,source:"catalog"}));
+  }
   const gentle = c.busy || c.energy <= 2 || c.sleep < 6 || c.sleepQuality === "poor" || (c.sleepOpportunity != null && c.sleepOpportunity < 6);
   const movement = Math.max(1, Math.min(c.minutes - 4, gentle ? 5 : Math.round(5 + c.energy * 2)));
   const why = `오늘 입력한 ${conditionSummary(c)}에 맞춰 선택할 수 있는 행동이에요.`;

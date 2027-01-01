@@ -30,6 +30,8 @@ export function selectPersonalizedRoutines(base:Routine[],a:Answers,c:Checkin,hi
     if(omit?.has(r.id)||omitted.has(id)||blocked.has(id)||r.held||cost>budget||cost<0||r.minutes===0&&!r.activity?.linkedEvent)continue;
     if(c.activityMode==="rest")continue;
     if(family==="exercise"&&c.exerciseType==="none")continue;
+    // A chosen exercise carries its own days and safety answers, so generic ones stay out.
+    if(family==="exercise"&&!r.activity&&a.activities?.profiles.some(p=>p.enabled&&p.domain==="exercise"))continue;
     if(family==="exercise"&&evidence&&r.activity?.id!=="prepare"&&((evidence.physicalHigh||evidence.unwell||evidence.exerciseMinutes>0)||evidence.exercisePlanned&&!r.activity?.linkedEvent))continue;
     if(c.reported!==false&&r.activity?.id==="gym"&&c.place!=="gym")continue;
     if((c.unwell||a.movementLimit||c.activityMode==="light"||c.energy<=2)&&family==="exercise"&&r.activity?.id!=="prepare")continue;
@@ -52,9 +54,18 @@ export function selectPersonalizedRoutines(base:Routine[],a:Answers,c:Checkin,hi
     if(options.shadowModel){try{const started=performance.now(),ranked=remaining.map(r=>({id:canonicalRoutineId(r),score:predictRoutineML(options.shadowModel!,features(r))})).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));audit.learning.shadow={modelId:options.shadowModel.modelId,topIds:ranked.slice(0,5).map(r=>r.id),elapsedMs:performance.now()-started};}catch{/* Failed experiments never change the rule-based recommendation. */}}
   }
   const chosen:Routine[]=[];let left=budget;
+  // What the person chose comes first; variety fills the places that are left.
+  const goalFamily=({study:"study",reading:"reading",organize:"organize",recovery:"rest"} as Record<string,string>)[a.basic?.growthGoal??""];
+  const tired=c.unwell||c.busy||c.activityMode==="light"||c.reported!==false&&(c.energy<=2||c.stressKnown!==false&&c.stress>=4);
+  const preferred=(rows:Routine[])=>{
+    const picked=rows.filter(r=>r.activity);if(picked.length)return picked;
+    if(!goalFamily||tired&&goalFamily!=="rest"||[...retained,...chosen].some(r=>r.activity||routineFamily(r)===goalFamily))return rows;
+    const goal=rows.filter(r=>routineFamily(r)===goalFamily);return goal.length?goal:rows;
+  };
   for(let position=0;position<target;position++){
-    const available=remaining.filter(r=>{const f=routineFamily(r);return cost(r)<=left&&(counts[f]??0)<2&&minimum(remaining.filter(x=>x.id!==r.id),target-position-1,{...counts,[f]:(counts[f]??0)+1})<=left-cost(r)&&canPlace([...chosen,r]);});
-    if(!available.length)break;
+    const candidates=remaining.filter(r=>{const f=routineFamily(r);return cost(r)<=left&&(counts[f]??0)<2&&minimum(remaining.filter(x=>x.id!==r.id),target-position-1,{...counts,[f]:(counts[f]??0)+1})<=left-cost(r)&&canPlace([...chosen,r]);});
+    if(!candidates.length)break;
+    const available=preferred(candidates);
     const parts=available.map(r=>{const b=memory.stats[canonicalRoutineId(r)]??neutral,daily=!!r.activity,repeat=daily?1:1-.1*Math.min(3,b.recentDates.length)/3,fit=fits.get(canonicalRoutineId(r));return {context:contextForRoutine(r,a,c),execution:fit?.execution??b.execution,interest:b.interest,deletion:b.deletion,repeat,...(fit?{workload:fit.workload}:{})};});
     const scores=parts.map(p=>recommendationScore(p.context,{execution:p.execution,interest:p.interest,deletion:p.deletion,observations:0,recentDates:[]},p.repeat,p.workload)),probabilities=recommendationProbabilities(scores),value=rng();let cumulative=0,index=available.length-1;for(let i=0;i<available.length;i++){cumulative+=probabilities[i];if(value<cumulative){index=i;break;}}
     const r=available[index],id=canonicalRoutineId(r),b=memory.stats[id]??neutral;

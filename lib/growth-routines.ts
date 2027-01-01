@@ -1,4 +1,5 @@
 import type { Answers, Checkin, Day, Routine } from "./model";
+import { growthLibrary } from "./growth-library";
 
 export function growthCatalog():Routine[]{
   const make=(id:string,title:string,detail:string,minutes:number,when:string,fallback:string,category:Routine["category"]="mind"):Routine=>({id:`growth-${id}`,category,title,detail,minutes,when,fallback,reason:"작게 시작하고 실행 기록에 맞춰 분량을 조정하는 자기개발 제안이에요. 건강 상태나 영양소 부족을 진단한 결과는 아니에요.",source:"auto"});
@@ -29,8 +30,9 @@ export function growthCatalog():Routine[]{
     make("music-lofi","가사 없는 로파이 한 곡 골라 듣기","배경 음악이 방해되면 끄거나 다른 장르로 바꿔요.",3,"단순 작업 전후","곡의 첫 부분만 듣기"),
     make("music-jazz","어쿠스틱·잔잔한 재즈 들어보기","지금 취향에 맞는 연주를 고르고 불편하면 멈춰요.",3,"저녁 쉬는 시간","플레이리스트 하나 골라두기"),
     make("music-ambient","앰비언트 음악으로 잠깐 쉬기","편안한 앰비언트 음악을 즐기며 나만의 휴식 시간을 만들어요.",3,"휴식 시간","음악 없이 조용히 쉬기","sleep"),
+    ...growthLibrary.map(([id,,category,when,minutes,title,detail,fallback])=>make(id,title,detail,minutes,when,fallback,category)),
   ];
-  return rows.map(r=>r.id.includes("music")?{...r,guidance:{kind:"music" as const,heading:"어떤 장르를 고를까요?",intro:"장르와 분량은 취향에 따른 서비스 제안이에요.",items:r.id.includes("piano")?[{name:"솔로 피아노·네오클래식",note:"잔잔한 연주곡 중 직접 들어보고 편한 곡을 골라요."}]:r.id.includes("lofi")?[{name:"로파이 힙합·칠합",note:"가사가 적은 곡을 원할 때 비교해요. 방해되면 음악을 끄세요."}]:r.id.includes("jazz")?[{name:"어쿠스틱·쿨 재즈",note:"소리와 리듬이 편한 곡으로 선택해요."}]:[{name:"앰비언트·자연음",note:"취향에 맞는 소리나 조용한 휴식을 선택해요."}],caution:"치료나 건강 개선 효과를 보장하지 않아요. 편한 음량으로 들어요.",sources:[{label:"NIH NCCIH · Music and Health",url:"https://www.nccih.nih.gov/health/music-and-health-what-you-need-to-know"}]}}:r.id.includes("reading")?{...r,guidance:{kind:"reading" as const,heading:"읽을거리 고르기",intro:"분야·시간은 서비스 자체 제안이에요.",items:[{name:r.id.includes("essay")?"짧은 에세이":r.id.includes("fiction")?"소설·단편":r.id.includes("note")?"오늘 읽은 글·개인 메모":"관심 있는 책·짧은 글",note:"지금 읽고 싶은 내용으로 바꿔도 괜찮아요."}],caution:"독서 분량을 성과나 건강 점수로 평가하지 않아요.",sources:[]}}:r);
+  return rows.map(r=>r.id.includes("music")?{...r,guidance:{kind:"music" as const,heading:"어떤 장르를 고를까요?",intro:"장르와 분량은 취향에 따른 서비스 제안이에요.",items:r.id.includes("piano")?[{name:"솔로 피아노·네오클래식",note:"잔잔한 연주곡 중 직접 들어보고 편한 곡을 골라요."}]:r.id.includes("lofi")?[{name:"로파이 힙합·칠합",note:"가사가 적은 곡을 원할 때 비교해요. 방해되면 음악을 끄세요."}]:r.id.includes("jazz")?[{name:"어쿠스틱·쿨 재즈",note:"소리와 리듬이 편한 곡으로 선택해요."}]:r.id.includes("new")?[{name:"인디 팝·보사노바·펑크",note:"평소 듣지 않던 장르 중 끌리는 곡을 골라요."}]:[{name:"앰비언트·자연음",note:"취향에 맞는 소리나 조용한 휴식을 선택해요."}],caution:"치료나 건강 개선 효과를 보장하지 않아요. 편한 음량으로 들어요.",sources:[{label:"NIH NCCIH · Music and Health",url:"https://www.nccih.nih.gov/health/music-and-health-what-you-need-to-know"}]}}:r.id.includes("reading")?{...r,guidance:{kind:"reading" as const,heading:"읽을거리 고르기",intro:"분야·시간은 서비스 자체 제안이에요.",items:[{name:r.id.includes("essay")?"짧은 에세이":r.id.includes("fiction")?"소설·단편":r.id.includes("note")?"오늘 읽은 글·개인 메모":"관심 있는 책·짧은 글",note:"지금 읽고 싶은 내용으로 바꿔도 괜찮아요."}],caution:"독서 분량을 성과나 건강 점수로 평가하지 않아요.",sources:[]}}:r);
 }
 export function recommendGrowth(a:Answers,c:Checkin,history:Day[],generation:number):Routine[]{
   const catalog=growthCatalog();
