@@ -55,7 +55,7 @@ export function PlannerTodoEditor({todo,planner,date,busy,onClose,onSaved,onSave
   };
   const remove=async(removeSchedules:boolean)=>{
     const ids=planner.blocks.filter(block=>block.todoId===todo.id).map(block=>block.id);
-    await onSave(removeTodo(planner,todo.id,removeSchedules),removeSchedules?{remove:{scope:"all",date,blockIds:ids,templateIds:[],removeLibrary:false}}:undefined);
+    await onSave(removeTodo(planner,todo.id,removeSchedules),{removed:todo.title,message:"To-do를 삭제했어요.",...(removeSchedules?{remove:{scope:"all",date,blockIds:ids,templateIds:[],removeLibrary:false}}:{})});
     onSaved();
   };
   return <TodoDetails todo={todo} planner={planner} date={date} busy={busy} quick={quick} onClose={onClose} onSave={save} onDelete={remove}

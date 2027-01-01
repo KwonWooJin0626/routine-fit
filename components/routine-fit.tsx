@@ -44,6 +44,8 @@ import { routineEffect,blockEffect,executionFor,plannerExecutionTimes } from "@/
 import type { PetCommand,PetExecution } from "@/lib/pet-model";
 import type { SleepRecord } from "@/lib/sleep";
 import { editSavedBlockPlans } from "@/lib/planner-edit";
+import { applyPlannerStep,plannerStep,type PlannerStep } from "@/lib/planner-history";
+import { useSlidingChoice } from "./use-sliding-choice";
 import { removeSavedBlockPlans,restoreSavedBlockPlans,type PlannerChange } from "@/lib/planner-removal";
 import { Dialog, Field, Input, Scale, Select, Toggle } from "./forms";
 import { ProfileMenu } from "./profile-menu";
@@ -119,6 +121,9 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   const [loading,setLoading] = useState(!!user), [loadError,setLoadError] = useState("");
   const [demo,setDemo] = useState(false), [view,setView] = useState<View>("today"), [modal,setModal] = useState<Modal>(null);
   const [busy,setBusy] = useState(false), [error,setError] = useState(""), [toast,setToast] = useState("");
+  /** Undo offered beside the toast with this exact message: a planner step, or the planner screen's own history. */
+  const [toastUndo,setToastUndo]=useState<{message:string;step?:PlannerStep;run?:()=>void}|null>(null);
+  useSlidingChoice();
   const [accountMenu,setAccountMenu]=useState<"header"|"sidebar"|null>(null);
   const [growthDate,setGrowthDate]=useState(localDate());
   const [checkDate,setCheckDate]=useState(localDate());
@@ -164,11 +169,12 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   useEffect(()=>{if(!checkReaction)return;const timer=setTimeout(()=>setCheckReaction(undefined),3600);return()=>clearTimeout(timer);},[checkReaction]);
   // On PC the notice floats over the columns, so it steps aside; the time can still be added from the item's own panel.
   useEffect(()=>{if(!desk||view!=="today"||!quickCheck&&!executionNotice)return;const timer=setTimeout(()=>{setQuickCheck(null);setExecutionNotice(null);},12000);return()=>clearTimeout(timer);},[desk,view,quickCheck,executionNotice]);
-  useEffect(() => { if (!toast) return; const t=setTimeout(()=>setToast(""),4500);return()=>clearTimeout(t); },[toast]);
+  useEffect(() => { if (!toast) return; const t=setTimeout(()=>setToast(""),toastUndo?.message===toast?8000:4500);return()=>clearTimeout(t); },[toast,toastUndo]);
+  useEffect(()=>setToastUndo(undo=>undo?.run?null:undo),[view]); // That screen's history ends when it closes.
   async function persist(next: AppState, message?: string,intent?:RecommendationIntent) {
     const parsed=stateSchema.safeParse(next); if(!parsed.success) throw new Error("입력값을 확인해주세요. 일부 데이터가 올바르지 않아요.");
     if (!demo) { const {activityJournal:_records,...light}=parsed.data; const data = await api("/api/state",{method:"PUT",body:JSON.stringify({state:light,revision,intent,keepJournal:true})}); setRevision(data.revision); }
-    setState(parsed.data);recommendations.saved(state,parsed.data,intent); if(message)setToast(message);
+    setState(parsed.data);recommendations.saved(state,parsed.data,intent); if(message){setToast(message);setToastUndo(null);}
   }
   async function saveLifeBurden(lifeBurden:LifeBurdenSettings){
     if(!state||saving.current)throw Error("저장이 끝난 뒤 다시 시도해주세요.");
@@ -192,7 +198,7 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   const goFromNav=(v:View)=>{if(v==="supplements"){setNutritionTarget({date:today});setCareNutrition(null);}go(v);};
   const showChecks=(date=today,filter:CheckFilter="all")=>{setCheckDate(date);setCheckFilter(filter);go("today");};
   const manualActivity=()=>{if(checkDate>today)return;setExecution({source:{kind:"manual",id:crypto.randomUUID(),date:checkDate},title:"직접 기록한 활동",type:"growth",minutes:10,...(checkDate!==today?{end:new Date(`${checkDate}T18:00:00+09:00`).toISOString()}:{})});};
-  function endDemo(){setFlow(null);setTodoDraft(null);setExecutionNotice(null);setQuickCheck(null);setDraft(undefined);setDemo(false);setState(null);setAccountMenu(null);setMobile(false);setModal(null);setRemoved(null);setEditing(undefined);if(user)void load();}
+  function endDemo(){setToastUndo(null);setFlow(null);setTodoDraft(null);setExecutionNotice(null);setQuickCheck(null);setDraft(undefined);setDemo(false);setState(null);setAccountMenu(null);setMobile(false);setModal(null);setRemoved(null);setEditing(undefined);if(user)void load();}
   function beginDemo() {setTodoDraft(null);setFirstScheduleDraft(null);setStartScheduleGuide(false);
     setExecutionNotice(null);setQuickCheck(null);
     pet.clear();supplements.clear();recommendations.clear();setExecution(null);setQuickCheck(null);setCheckReaction(undefined);setCareNutrition(null);
@@ -216,10 +222,19 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
       const changed=JSON.stringify([oldEvents,scheduleContext(state.schedule,state.planner,today,c)])!==JSON.stringify([newEvents,scheduleContext(state.schedule,planner,today,c)]);
       const history=change?.edit?editSavedBlockPlans(state.days,planner,change.edit,state.schedule):change?.remove?removeSavedBlockPlans(state.days,change.remove):change?.restorePlans?restoreSavedBlockPlans(state.days,change.restorePlans,state.schedule.wake):state.days;
       const d=changed?await makeDay(state.answers,day?.checkin??initialCheckin(state.answers),day?.mode??"core",state.schedule,history,state.inbody.at(-1),true,planner):undefined;
-      await persist({...state,...(state.activityJournal?{activityJournal:{...state.activityJournal,records:syncTodoRecordTitles(state,{...state,planner},state.activityJournal.records)}}:{}),...(morningFeedback?{morningFeedback}:{}),...(state.timeGrowth?{timeGrowth:syncGoalLinks(state.timeGrowth,planner)}:{}),planner,days:d?[...history.filter(x=>x.date!==today),d].sort((a,b)=>a.date.localeCompare(b.date)).slice(-90):history},change?.message??(change?.edit?"연결된 모든 일정과 보관함의 내용을 수정했어요. 실천 기록은 유지됩니다.":change?.remove?"블록을 제거했어요. 지난 기록은 남아 있어요.":change?.restorePlans?"일정 블록을 복원했어요. 최신 실천 기록은 유지됩니다.":changed?"계획을 저장하고 오늘의 미완료 추천 루틴을 조정했어요.":"계획표를 저장했어요."));
+      const message=change?.message??(change?.edit?"연결된 모든 일정과 보관함의 내용을 수정했어요. 실천 기록은 유지됩니다.":change?.remove?"블록을 제거했어요. 지난 기록은 남아 있어요.":change?.restorePlans?"일정 블록을 복원했어요. 최신 실천 기록은 유지됩니다.":changed?"계획을 저장하고 오늘의 미완료 추천 루틴을 조정했어요.":"계획표를 저장했어요.");
+      await persist({...state,...(state.activityJournal?{activityJournal:{...state.activityJournal,records:syncTodoRecordTitles(state,{...state,planner},state.activityJournal.records)}}:{}),...(morningFeedback?{morningFeedback}:{}),...(state.timeGrowth?{timeGrowth:syncGoalLinks(state.timeGrowth,planner)}:{}),planner,days:d?[...history.filter(x=>x.date!==today),d].sort((a,b)=>a.date.localeCompare(b.date)).slice(-90):history},message);
+      if(change?.removed){const step=change.onUndo?null:plannerStep(state.planner??emptyPlanner(),planner,`‘${change.removed}’ 삭제`,state.days);if(change.onUndo||step)setToastUndo({message,...(step?{step}:{run:change.onUndo})});}
       if(state.planner?.todos?.some(t=>planner.todos?.some(n=>n.id===t.id&&n.title!==t.title)))await pet.reload();
     }catch(e){setError((e as Error).message);throw e;}finally{saving.current=false;setBusy(false);}
   }
+  const undoRemoval=async()=>{
+    const undo=toastUndo;setToast("");setToastUndo(null);
+    if(undo?.run){undo.run();return;}
+    if(!undo?.step||!state?.planner)return;
+    try{await savePlanner(applyPlannerStep(state.planner,undo.step,"undo"),{restorePlans:undo.step.plans,message:`되돌렸어요: ${undo.step.label}`});}
+    catch(e){setError(`${undo.step.label}: ${(e as Error).message} 되돌리지 않았어요.`);}
+  };
   async function morningAction(proposal:MorningProposal,action:"accept"|"dismiss"){
     if(!state||saving.current)throw new Error("저장이 끝난 뒤 다시 시도해주세요.");
     const row=state.morningRecords?.find(r=>r.date===today);
@@ -483,7 +498,7 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
     <PetCelebration pet={pet.result}/>
     {todoDraft&&<TodoExecutionDialog key={todoDraft.record?.id??`${todoDraft.date}:${todoDraft.start??"quick"}`} app={state} draft={todoDraft} busy={busy} onSave={petCommand} onClose={()=>setTodoDraft(null)}/>}
     {execution&&(execution.source.kind==="planner"&&execution.planned&&!execution.existing&&!execution.detailed?<PlannerCompletionDialog draft={execution} companion={!!pet.result?.document} document={activityDoc} busy={busy} onSave={petCommand} onClose={()=>setExecution(null)} onLater={()=>savePendingExecution(execution)} onDetailed={partial=>setExecution(old=>old?{...old,detailed:true,status:partial?"partial":old.status,minutes:partial?Math.min(30,old.minutes):old.minutes}:old)}/>:<ExecutionConfirmDialog currentFullness={pet.result?.view?.stats.fullness} key={`${execution.existing?.id??execution.source.id}-${execution.source.date}`} draft={execution} companion={!!pet.result?.document} document={activityDoc} busy={busy} onSave={petCommand} onClose={()=>setExecution(null)} onLater={!execution.existing&&execution.source.kind!=="manual"&&execution.source.kind!=="sleep"&&execution.source.kind!=="todo"?()=>savePendingExecution(execution):undefined}/>)}
-    {toast&&<div className="toast" role="status"><CheckCheck size={18}/>{toast}</div>}
+    {toast&&<div className="toast" role="status"><CheckCheck size={18}/>{toast}{toastUndo?.message===toast&&<button type="button" disabled={busy} onClick={()=>void undoRemoval()}>되돌리기</button>}</div>}
     {registerIngredient!==null&&<SupplementProductDialog ingredient={registerIngredient||undefined} busy={supplements.busy} onClose={()=>{if(!supplements.busy)setRegisterIngredient(null);}} onSave={async product=>{await supplements.mutate({action:"save",product});setRegisterIngredient(null);setToast("복용 계획을 저장했어요. 오늘의 체크에서도 확인할 수 있어요.");}}/>}
     {modal==="pet"&&<Dialog title="사모예드와 나의 실천" onClose={close} wide><PetHome pet={pet.result} busy={busy} loading={pet.loading} error={pet.error} onCommand={petCommand} onRecord={setExecution} onCheckin={()=>open("checkin")} onSettings={()=>{close();go("settings");}}/></Dialog>}
     {modal==="onboard"&&<Onboarding initial={a} draft={draft} onDraft={setDraft} busy={busy} error={error} onComplete={completeOnboarding} onClose={close}/>}

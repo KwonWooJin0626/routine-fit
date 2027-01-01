@@ -21,6 +21,7 @@ import "./planner-viewport.css";
 import "./nutrition-workspace.css";
 import "./desk.css";
 import "./time-growth.css";
+import "./touch-motion.css";
 
 export const metadata: Metadata = {
   title: "ROUTINE FIT — 오늘의 작은 실천, 나다운 성장",
