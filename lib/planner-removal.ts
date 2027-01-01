@@ -1,11 +1,11 @@
 import { type Day,toMinutes } from "./model";
 import { type Planner,type PlannerBlock,type PlannerTemplate } from "./planner-model";
-import { addDate,occursOn } from "./planner";
+import { addDate,durationOf,occursOn } from "./planner";
 import type { BlockEditRequest } from "./planner-edit";
 
 export type RemovalScope="date"|"future"|"all";
 export type RemovalTarget={kind:"block"|"template";item:PlannerBlock|PlannerTemplate;date:string};
-export type RemovalRequest={scope:RemovalScope;date:string;blockIds:string[];templateIds:string[];removeLibrary:boolean};
+export type RemovalRequest={scope:RemovalScope;date:string;blockIds:string[];templateIds:string[];removeLibrary:boolean;/** Blocks already recorded on `date`: a future removal keeps that day. */recordedBlockIds?:string[]};
 export type PlannerChange={remove?:RemovalRequest;edit?:BlockEditRequest;restorePlans?:Day[]};
 export function removalCandidates(p:Planner,target:RemovalTarget){
   const group=target.item.groupId??target.item.id;
@@ -20,18 +20,39 @@ export function upcomingDates(b:PlannerBlock,from:string,count=3){
   for(let n=0;n<(b.excludedDates.length+count+1)*7;n++){const date=addDate(start,n);if(b.until&&date>b.until)break;if(occursOn(b,date))dates.push(date);if(dates.length===count)break;}
   return dates;
 }
-export function affectedBlock(b:PlannerBlock,r:RemovalRequest){return r.blockIds.includes(b.id)&&(r.scope==="all"||r.scope==="date"&&occursOn(b,r.date)||r.scope==="future"&&upcomingDates(b,r.date,1).length>0);}
+const futureStart=(id:string,r:RemovalRequest)=>r.recordedBlockIds?.includes(id)?addDate(r.date,1):r.date;
+/** The day this occurrence starts on; an overnight block may be opened from its second day. */
+function occurrenceDate(b:PlannerBlock,date:string){
+  if(occursOn(b,date))return date;
+  const before=addDate(date,-1);
+  if(toMinutes(b.start)+durationOf(b)>1440&&occursOn(b,before))return before;
+  return upcomingDates(b,date,1)[0];
+}
+export type RemovalPlan={one:RemovalRequest;all?:RemovalRequest;onlyDate?:string};
+/** `all` exists only when it would remove something besides the chosen block, so the scope is worth asking. */
+export function removalPlan(p:Planner,target:RemovalTarget,today:string,recorded:(b:PlannerBlock,date:string)=>boolean=()=>false):RemovalPlan{
+  const {linkedBlocks,linkedTemplates}=removalCandidates(p,target),templateIds=linkedTemplates.map(t=>t.id);
+  const block=target.kind==="block"?p.blocks.find(b=>b.id===target.item.id):undefined,onlyDate=block&&occurrenceDate(block,target.date);
+  const one:RemovalRequest=target.kind==="template"
+    ?{scope:"date",date:today,blockIds:[],templateIds:[target.item.id],removeLibrary:true}
+    :{scope:"date",date:onlyDate??target.date,blockIds:[target.item.id],templateIds,removeLibrary:false};
+  const all:RemovalRequest={scope:"future",date:today,blockIds:linkedBlocks.map(b=>b.id),templateIds,removeLibrary:target.kind==="template",
+    recordedBlockIds:linkedBlocks.filter(b=>recorded(b,today)).map(b=>b.id)};
+  const others=linkedBlocks.some(b=>upcomingDates(b,futureStart(b.id,all),2).some(date=>b.id!==block?.id||date!==onlyDate));
+  return {one,onlyDate,...(others?{all}:{})};
+}
+export function affectedBlock(b:PlannerBlock,r:RemovalRequest){return r.blockIds.includes(b.id)&&(r.scope==="all"||r.scope==="date"&&occursOn(b,r.date)||r.scope==="future"&&upcomingDates(b,futureStart(b.id,r),1).length>0);}
 export function applyBlockRemoval(p:Planner,r:RemovalRequest):Planner{
   const blocks=p.blocks.flatMap(b=>{
     if(!affectedBlock(b,r))return [b];
     if(r.scope==="all"||b.kind==="once")return [];
     if(r.scope==="date")return [{...b,excludedDates:[...new Set([...b.excludedDates,r.date])]}];
-    const until=addDate(r.date,-1);return until<b.date?[]:[{...b,until:b.until&&b.until<until?b.until:until}];
+    const until=addDate(futureStart(b.id,r),-1);return until<b.date?[]:[{...b,until:b.until&&b.until<until?b.until:until}];
   });
   return {...p,blocks,templates:r.removeLibrary?p.templates.filter(t=>!r.templateIds.includes(t.id)):p.templates};
 }
 function matchesOccurrence(id:string,r:RemovalRequest){
-  for(const blockId of r.blockIds){const prefix=`plan-${blockId}-`;if(!id.startsWith(prefix))continue;const date=id.slice(prefix.length,prefix.length+10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;if(r.scope==="all"||r.scope==="date"&&date===r.date||r.scope==="future"&&date>=r.date)return true;}
+  for(const blockId of r.blockIds){const prefix=`plan-${blockId}-`;if(!id.startsWith(prefix))continue;const date=id.slice(prefix.length,prefix.length+10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;if(r.scope==="all"||r.scope==="date"&&date===r.date||r.scope==="future"&&date>=futureStart(blockId,r))return true;}
   return false;
 }
 // Remove only linked schedule rows. Health routine progress is never deleted.
