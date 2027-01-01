@@ -12,9 +12,9 @@ const neutral:BehaviorScore={execution:.5,interest:.5,deletion:.1,observations:0
 export function recommendationHash(text:string){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 export function recommendationProbabilities(scores:number[],epsilon=.1,temperature=.08){if(!scores.length)return [];const max=Math.max(...scores),e=scores.map(v=>Math.exp((v-max)/temperature)),sum=e.reduce((a,b)=>a+b,0);return e.map(v=>(1-epsilon)*v/sum+epsilon/scores.length);}
 export function recommendationScore(context:number,b:BehaviorScore,repeat=1,workload?:number){return repeat*(workload===undefined?.45*context+.4*b.execution+.15*b.interest:.2*context+.4*b.execution+.3*workload+.1*b.interest)*(1-b.deletion)**2;}
-export function contextForRoutine(r:Routine,a:Answers,c:Checkin){
+export function contextForRoutine(r:Routine,a:Answers,c:Checkin,goals:RecommendationOptions["goals"]=[]){
   const family=routineFamily(r),goal=a.basic?.growthGoal,enabled=a.activities?.profiles.filter(p=>p.enabled)??[];
-  const goalScore=r.activity?1:enabled.some(p=>p.domain===family)?.9:goal===family||goal==="recovery"&&family==="rest"?1:["planning","reflection"].includes(family)?.65:.5;
+  const goalScore=r.activity||goals.some(g=>g.family===family)?1:enabled.some(p=>p.domain===family)?.9:goal===family||goal==="recovery"&&family==="rest"?1:["planning","reflection"].includes(family)?.65:.5;
   const low=c.unwell||c.busy||c.energy<=2||c.stress>=4||c.activityMode==="light"||(c.studyMinutes??0)>=240||(c.exerciseMinutes??0)>=60,condition=c.reported===false?.5:low?(family==="rest"?1:r.minutes<=5?.8:.3):.85;
   const target=r.activity?.goalMinutes,time=target?Math.max(0,1-Math.abs(r.minutes-target)/Math.max(target,r.minutes,1)):.5;
   const preferred=a.basic?.focusTime,slot=preferred&&preferred!=="unknown"?.75:.5;
@@ -59,6 +59,9 @@ export function selectPersonalizedRoutines(base:Routine[],a:Answers,c:Checkin,hi
   const tired=c.unwell||c.busy||c.activityMode==="light"||c.reported!==false&&(c.energy<=2||c.stressKnown!==false&&c.stress>=4);
   const preferred=(rows:Routine[])=>{
     const picked=rows.filter(r=>r.activity);if(picked.length)return picked;
+    // The quarter's goals take one place, before the general growth interest.
+    const linked=(r:Routine)=>!r.activity&&options.goals?.some(g=>g.family===routineFamily(r));
+    if(!tired&&!chosen.some(linked)){const serving=rows.filter(linked);if(serving.length)return serving;}
     if(!goalFamily||tired&&goalFamily!=="rest"||[...retained,...chosen].some(r=>r.activity||routineFamily(r)===goalFamily))return rows;
     const goal=rows.filter(r=>routineFamily(r)===goalFamily);return goal.length?goal:rows;
   };
@@ -66,13 +69,13 @@ export function selectPersonalizedRoutines(base:Routine[],a:Answers,c:Checkin,hi
     const candidates=remaining.filter(r=>{const f=routineFamily(r);return cost(r)<=left&&(counts[f]??0)<2&&minimum(remaining.filter(x=>x.id!==r.id),target-position-1,{...counts,[f]:(counts[f]??0)+1})<=left-cost(r)&&canPlace([...chosen,r]);});
     if(!candidates.length)break;
     const available=preferred(candidates);
-    const parts=available.map(r=>{const b=memory.stats[canonicalRoutineId(r)]??neutral,daily=!!r.activity,repeat=daily?1:1-.1*Math.min(3,b.recentDates.length)/3,fit=fits.get(canonicalRoutineId(r));return {context:contextForRoutine(r,a,c),execution:fit?.execution??b.execution,interest:b.interest,deletion:b.deletion,repeat,...(fit?{workload:fit.workload}:{})};});
+    const parts=available.map(r=>{const b=memory.stats[canonicalRoutineId(r)]??neutral,daily=!!r.activity,repeat=daily?1:1-.1*Math.min(3,b.recentDates.length)/3,fit=fits.get(canonicalRoutineId(r));return {context:contextForRoutine(r,a,c,options.goals),execution:fit?.execution??b.execution,interest:b.interest,deletion:b.deletion,repeat,...(fit?{workload:fit.workload}:{})};});
     const scores=parts.map(p=>recommendationScore(p.context,{execution:p.execution,interest:p.interest,deletion:p.deletion,observations:0,recentDates:[]},p.repeat,p.workload)),probabilities=recommendationProbabilities(scores),value=rng();let cumulative=0,index=available.length-1;for(let i=0;i<available.length;i++){cumulative+=probabilities[i];if(value<cumulative){index=i;break;}}
     const r=available[index],id=canonicalRoutineId(r),b=memory.stats[id]??neutral;
     const reason=b.observations>=2&&b.execution>.6?"최근 자주 실천한 기록을 반영했어요.":b.interest>.6?"직접 찾아보거나 담았던 관심을 반영했어요.":"오늘의 목표·컨디션과 가능한 시간을 참고했어요.";
-    const fit=fits.get(id);
+    const fit=fits.get(id),serves=r.activity?undefined:options.goals?.find(g=>g.family===routineFamily(r));
     const slot=placement([...chosen,r])?.timeline.find(t=>t.routineId===r.id);
-    chosen.push({...r,...(slot&&evidence?{preferredTime:slot.start,when:`${slot.start} · 남은 일정 사이`}:{}),reason:`${fit?fit.reasons.join(" ")+" ":""}${r.reason} ${reason}`.slice(0,300),...(evidence&&fit?{basis:{position,key:evidence.key,at:evidence.at,reasons:fit.reasons,sampleCount:fit.observations,originalMinutes:fit.originalMinutes}}:{})});audit.choices.push({routineId:r.id,canonicalId:id,position,probability:probabilities[index],score:scores[index],parts:parts[index],pool:available.map((x,i)=>({id:canonicalRoutineId(x),score:scores[i],parts:parts[i]}))});
+    chosen.push({...r,...(slot&&evidence?{preferredTime:slot.start,when:`${slot.start} · 남은 일정 사이`}:{}),reason:`${serves?`이번 분기 목표 ‘${serves.title}’에 도움이 되는 실천이에요. `:""}${fit?fit.reasons.join(" ")+" ":""}${r.reason} ${reason}`.slice(0,300),...(evidence&&fit?{basis:{position,key:evidence.key,at:evidence.at,reasons:fit.reasons,sampleCount:fit.observations,originalMinutes:fit.originalMinutes}}:{})});audit.choices.push({routineId:r.id,canonicalId:id,position,probability:probabilities[index],score:scores[index],parts:parts[index],pool:available.map((x,i)=>({id:canonicalRoutineId(x),score:scores[i],parts:parts[i]}))});
     audit.learning?.choices.push({id,routineId:r.id,definition:routineMLSignature(r),features:features(r),ruleScore:scores[index]});
     const f=routineFamily(r);counts[f]=(counts[f]??0)+1;left-=cost(r);remaining=remaining.filter(x=>canonicalRoutineId(x)!==id);
   }

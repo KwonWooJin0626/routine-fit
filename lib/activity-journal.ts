@@ -6,6 +6,11 @@ import { earnedCoins,reconcilePetCare } from "./pet-care";
 import type { SleepRecord } from "./sleep";
 import { syncTodoRecordTitles } from "./todo-title-sync";
 
+/** Fills in what a save may leave out: records for a light client, growth goals for a tab opened before they existed. */
+export function withStoredFacts(before:AppState,after:AppState,keepJournal=false):AppState{
+ const {activityJournal,...rest}=after,journal=keepJournal?before.activityJournal:activityJournal;
+ return {...rest,...(journal?{activityJournal:keepJournal?{...journal,records:syncTodoRecordTitles(before,after,journal.records)}:journal}:{}),...(!after.timeGrowth&&before.timeGrowth?{timeGrowth:before.timeGrowth}:{})};
+}
 export function protectsActivityJournal(before:AppState,after:AppState){
  const expected=before.activityJournal?{...before.activityJournal,records:syncTodoRecordTitles(before,after,before.activityJournal.records)}:undefined;
  return JSON.stringify(expected)===JSON.stringify(after.activityJournal);

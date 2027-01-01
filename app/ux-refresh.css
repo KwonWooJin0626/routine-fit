@@ -68,10 +68,6 @@
 .pace-preview ul{list-style:none;padding:0;margin:12px 0;display:grid;gap:10px}
 .pace-preview li{display:flex;justify-content:space-between;gap:14px;word-break:keep-all}
 .pace-preview small{color:#8995a5}
-.growth-review{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:20px}
-.growth-review h3{font-size:15px;margin:8px 0}
-.growth-review p{font-size:13px;line-height:1.65;margin:8px 0}
-.growth-review small{color:#9aa4b1;font-size:11px}
 .lc-mobile-tabs{display:none}
 .block-details{margin:16px 0;border:1px solid #e8edf3;border-radius:13px;padding:16px}
 .block-details>summary{cursor:pointer;font-weight:650;color:#6d7a8e;font-size:14px}
@@ -122,10 +118,6 @@
  .space-tabs button{padding:9px 10px;font-size:12px;min-width:0}
  .lc-mobile-tabs{display:flex}
  .lc-main-grid[data-chart=time]>.lc-load-panel,.lc-main-grid[data-chart=load]>.lc-time-panel{display:none}
- .growth-review{grid-template-columns:1fr;gap:10px;padding:16px!important}
- .growth-review>div{display:flex;gap:12px;align-items:baseline}.growth-review small{flex:0 0 48px}
- .growth-review h3,.growth-review p{margin:0;font-size:12px}
- .growth-review .text-link{font-size:12px}
  .dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 32px);border-radius:22px;margin:auto;padding:0}
  .dialog .dialog-head{padding:22px 20px}.dialog .dialog-head h2{font-size:19px}.dialog .dialog-content{padding:20px}
  .dialog .form-grid{grid-template-columns:1fr}.dialog .field{min-width:0}

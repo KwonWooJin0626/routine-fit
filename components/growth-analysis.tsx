@@ -2,35 +2,39 @@
 import {useMemo,useState,type ReactNode} from "react";
 import {ChevronLeft,ChevronRight} from "lucide-react";
 import {FeaturePanel} from "./feature-panel";
-import {GrowthReview} from "./growth-review";
+import {FeatureAction} from "./feature-panel";
+import {QuarterPanel} from "./quarter-view";
+import {useTimeGrowth} from "./time-growth-context";
+import {quarterOf,quarterRange} from "@/lib/time-growth";
 import type {AppState} from "@/lib/model";
 import type {PetDocument,PetExecution} from "@/lib/pet-model";
 import {humanDocument} from "@/lib/activity-journal";
 import {effectLabels} from "@/lib/pet-model";
 import {addDate} from "@/lib/planner";
-import {plannerDateSchema,type PlannerBlock} from "@/lib/planner-model";
-import {growthAnalysis} from "@/lib/growth-analysis";
+import {plannerDateSchema} from "@/lib/planner-model";
 import {lifestyleCharts,timeLabel,timePercent,type ChartPeriod,type ChartBasis,type TimeCategory} from "@/lib/lifestyle-charts";
 import {sleepRanges,exerciseRanges,sittingRanges} from "@/lib/basic-profile";
 import {LifestyleCharts,TimePie,LoadChart} from "./lifestyle-charts";
 
 /** A viewport overview; long histories and explanations stay in accessible dialogs. */
-export function GrowthAnalysis({state,onPlan,onRefine,onLegacy,pet,loading=false,error="",date,onDate,unavailable=false,onProposal,onBasic,weeklyReport,legacy,onEditActual}:{onEditActual?:(record:PetExecution)=>void;onBasic?:()=>void;onProposal?:(block:PlannerBlock)=>Promise<void>;date:string;onDate:(date:string)=>void;unavailable?:boolean;state:AppState;onPlan:()=>void;onRefine:()=>void;onLegacy?:()=>void;pet?:PetDocument|null;loading?:boolean;error?:string;weeklyReport?:ReactNode;legacy?:ReactNode}){
+export function GrowthAnalysis({state,onPlan,onRefine,onLegacy,pet,loading=false,error="",date,onDate,unavailable=false,onBasic,weeklyReport,legacy,onEditActual}:{onEditActual?:(record:PetExecution)=>void;onBasic?:()=>void;date:string;onDate:(date:string)=>void;unavailable?:boolean;state:AppState;onPlan:()=>void;onRefine:()=>void;onLegacy?:()=>void;pet?:PetDocument|null;loading?:boolean;error?:string;weeklyReport?:ReactNode;legacy?:ReactNode}){
+ const [range,setRange]=useState<"chart"|"quarter">("chart"),tools=useTimeGrowth();
  const [period,setPeriod]=useState<ChartPeriod>("week"),[basis,setBasis]=useState<ChartBasis>("planned"),[chart,setChart]=useState<"time"|"load">("time"),[selected,setSelected]=useState<TimeCategory|null>(null);
  const planned=useMemo(()=>lifestyleCharts(state,date,period,"planned",pet),[state,date,period,pet]);
  const actual=useMemo(()=>lifestyleCharts(state,date,period,"actual",pet),[state,date,period,pet]);
- const data=basis==="planned"?planned:actual,week=growthAnalysis(state,date),b=state.answers.basic;
+ const data=basis==="planned"?planned:actual,b=state.answers.basic;
  const chosen=data.slices.find(s=>s.key===selected)??data.slices.find(s=>s.key!=="unregistered")??data.slices[0];
  const actualPending=!state.activityJournal&&(loading||!!error),pending=basis==="actual"&&actualPending,step=period==="week"?7:1;
  const move=(amount:number)=>{const next=addDate(date,amount);if(plannerDateSchema.safeParse(next).success)onDate(next);};
  return <section className="growth-workspace" aria-label="성장 기록 한눈에 보기">
-  <header className="gw-heading"><div><h1>성장 기록</h1><p>계획한 시간과 실천한 시간을 함께 살펴봐요.</p></div><button type="button" className="text-link" onClick={onRefine}>목표·가능 시간 조정</button></header>
+  <header className="gw-heading"><div><h1>성장 기록</h1><p>{range==="quarter"?"석 달 동안 들인 시간과 이룬 것을 따로 보여 드려요.":"계획한 시간과 실천한 시간을 함께 살펴봐요."}</p></div><button type="button" className="text-link" onClick={onRefine}>목표·가능 시간 조정</button></header>
   <div className="gw-controls" aria-label="성장 기록 기간과 기준">
-   <div className="lc-toggle" role="group" aria-label="분석 기간">{([["day","하루"],["week","주간"]] as const).map(([value,label])=><button type="button" key={value} aria-pressed={period===value} onClick={()=>setPeriod(value)}>{label}</button>)}</div>
-   <div className="gw-date"><button type="button" className="icon-button" aria-label={period==="week"?"이전 주 분석":"이전 날짜 분석"} onClick={()=>move(-step)}><ChevronLeft size={17}/></button><label><span className="gw-sr">분석 기준 날짜</span><input type="date" value={date} onChange={e=>{if(plannerDateSchema.safeParse(e.target.value).success)onDate(e.target.value);}}/></label><button type="button" className="icon-button" aria-label={period==="week"?"다음 주 분석":"다음 날짜 분석"} onClick={()=>move(step)}><ChevronRight size={17}/></button></div>
+   <div className="lc-toggle" role="group" aria-label="분석 기간">{([["day","하루"],["week","주간"]] as const).map(([value,label])=><button type="button" key={value} aria-pressed={range==="chart"&&period===value} onClick={()=>{setRange("chart");setPeriod(value);}}>{label}</button>)}{tools&&<button type="button" aria-pressed={range==="quarter"} onClick={()=>setRange("quarter")}>분기</button>}</div>
+   {range==="chart"&&<><div className="gw-date"><button type="button" className="icon-button" aria-label={period==="week"?"이전 주 분석":"이전 날짜 분석"} onClick={()=>move(-step)}><ChevronLeft size={17}/></button><label><span className="gw-sr">분석 기준 날짜</span><input type="date" value={date} onChange={e=>{if(plannerDateSchema.safeParse(e.target.value).success)onDate(e.target.value);}}/></label><button type="button" className="icon-button" aria-label={period==="week"?"다음 주 분석":"다음 날짜 분석"} onClick={()=>move(step)}><ChevronRight size={17}/></button></div>
    <div className="lc-toggle" role="group" aria-label="시간 집계 기준">{([["planned","계획표 기준"],["actual","실제 수행 기준"]] as const).map(([value,label])=><button type="button" key={value} aria-pressed={basis===value} onClick={()=>setBasis(value)}>{label}</button>)}</div>
-   <p className="gw-period">{period==="week"?`${data.start.slice(5)} ~ ${data.end.slice(5)} · 월~일`:`${date.slice(5)} · 한국 시간`}</p>
+   <p className="gw-period">{period==="week"?`${data.start.slice(5)} ~ ${data.end.slice(5)} · 월~일`:`${date.slice(5)} · 한국 시간`}</p></>}
   </div>
+  {range==="quarter"?<QuarterPanel state={state} quarter={quarterOf(date)} pet={pet} pending={actualPending} onQuarter={quarter=>onDate(quarterRange(quarter).start)}/>:<>
   <div className="gw-metrics" aria-label="선택 기간 핵심 수치">
    {[{label:"계획 시간",value:timeLabel(planned.occupiedMinutes),hint:"겹친 시간은 한 번만"},{label:"실제 수행",value:actualPending?"—":timeLabel(actual.occupiedMinutes),hint:"시간을 확인한 기록"},{label:"기록한 날",value:actualPending?"—":`${actual.coveredDays} / ${data.dates.length}일`,hint:"실제 수행 기록 기준"},{label:"완료한 To-do",value:`${data.doneTodos}개`,hint:"선택한 기간 기준"}].map(m=><div key={m.label}><span>{m.label}</span><strong>{m.value}</strong><small>{m.hint}</small></div>)}
   </div>
@@ -45,10 +49,10 @@ export function GrowthAnalysis({state,onPlan,onRefine,onLegacy,pet,loading=false
   </div>
   <nav className="gw-details" aria-label="성장 기록 상세 보기">
    <FeaturePanel title="시간·부담 자세히" caption="활동 내역·계산 기준" emoji="📊" unavailable={unavailable}><LifestyleCharts key={`${period}-${basis}`} state={state} date={date} onDate={onDate} pet={pet} loading={loading} error={error} onPlan={onPlan} initialPeriod={period} initialBasis={basis}/></FeaturePanel>
-   <FeaturePanel title="이번 주 돌아보기" caption="선택한 주의 요약·다음 행동" emoji="🌱" unavailable={unavailable}><GrowthReview state={state} date={date} onPlan={onPlan} onProposal={onProposal}/><h3>선택한 주의 요약</h3><p>{week.start} ~ {week.dates[6]} · 일정이 있는 날 {week.coveredDays}일 · 계획 {timeLabel(week.plannedMinutes)} · 일정 완료 {week.done}개 / 체크 {week.records.length}개 · 루틴 기록 {week.routineDays.length}일</p><p>미기록은 실패로 계산하지 않아요.</p></FeaturePanel>
+   {tools&&<FeatureAction title="이번 주 돌아보기" caption="한 주 마무리·다음 주 준비" emoji="🌱" onClick={()=>tools.open({kind:"review"})}/>}
    {weeklyReport&&<FeaturePanel title="주간 기록 자세히" caption="루틴·복용·강아지 변화" emoji="📖" unavailable={unavailable}><GrowthActivityHistory state={state} pet={pet} date={date} onEdit={onEditActual}/>{weeklyReport}</FeaturePanel>}
    {(b||legacy||onLegacy)&&<FeaturePanel title="기초 정보" caption="처음 기입한 정보·설정" emoji="⚙️" unavailable={unavailable}>{b&&<><div className="basic-facts"><span>수면 <b>{sleepRanges[b.sleepRange]}</b></span><span>주간 운동 <b>{exerciseRanges[b.exerciseRange]}</b></span><span>하루 좌식 <b>{sittingRanges[b.sittingRange]}</b></span></div><p>범위 응답이에요. 정확한 수치나 종합 건강점수로 환산하지 않아요.</p><button type="button" className="button secondary" onClick={onBasic??onRefine}>기초 정보 수정</button></>}{legacy}{onLegacy&&<button type="button" className="text-link" onClick={onLegacy}>이전 상세 분석 보기</button>}</FeaturePanel>}
-  </nav>
+  </nav></>}
  </section>;
 }
 

@@ -1,5 +1,6 @@
 import { lifeBurdenSchema } from "./life-burden-model";
 import { z } from "zod";
+import { timeGrowthSchema } from "./time-growth-model";
 import { activityJournalSchema } from "./activity-journal-model";
 import { mediaProfileSchema } from "./media";
 import { plannerSchema, plannerDateSchema } from "./planner-model";
@@ -141,6 +142,7 @@ export const daySchema = z.object({
 });
 export type Day = z.infer<typeof daySchema>;
 export const stateSchema = z.object({
+  timeGrowth:timeGrowthSchema.optional(),
   lifeBurden:lifeBurdenSchema.optional(),
   morningFeedback:z.array(morningFeedbackSchema).max(270).optional(),
   morningRecords:z.array(morningRecordSchema).max(90).refine(rows=>new Set(rows.map(row=>row.date)).size===rows.length,"같은 날짜의 기상 기록이 중복됐어요.").optional(),

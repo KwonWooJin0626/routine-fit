@@ -9,6 +9,8 @@ import { upsertTodo,toggleTodo,removeTodo,todosForDate } from "@/lib/planner-tod
 import { createPlannerDragPreview } from "@/lib/planner-drag-preview";
 import { Dialog,Input,Select } from "./forms";
 import type { PlannerChange } from "@/lib/planner-removal";
+import { activeGoals } from "@/lib/time-growth";
+import { useTimeGrowth } from "./time-growth-context";
 
 type Props={executionRecords?:PetExecution[];planner:Planner;date:string;busy:boolean;compact?:boolean;onTodoChecked?:()=>void;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onSave:(p:Planner,change?:PlannerChange)=>Promise<void>;onPlace?:(t:PlannerTodo)=>void;onDrag?:(id:string|null,x?:number,y?:number)=>void;onPointerStart?:(id:string,x:number,y:number)=>void;onOpenSchedule?:(b:PlannerBlock)=>void;onPlan?:()=>void};
 export function PlannerTodos({executionRecords=[],planner,date,busy,compact=false,onTodoChecked,onRecordTodo,onSave,onPlace,onDrag,onPointerStart,onOpenSchedule,onPlan}:Props){
@@ -72,7 +74,7 @@ function TodoRow({summary,todo:t,busy,onToggle,onDetails,onRecord,onDrag,onPoint
 function TodoDetails({todo,planner,date,busy,quick,onClose,onSave,onDelete,onPlace,onOpenSchedule,onPlan}:{todo:PlannerTodo;planner:Planner;date:string;busy:boolean;quick?:boolean;onClose:()=>void;onSave:(t:PlannerTodo,ids:string[])=>Promise<void>;onDelete:(removeSchedules:boolean)=>Promise<void>;onPlace?:(t:PlannerTodo,ids:string[])=>Promise<void>;onOpenSchedule?:(b:PlannerBlock)=>void;onPlan?:()=>void}){
   const [v,set]=useState(todo),[linked,setLinked]=useState(planner.blocks.filter(b=>b.todoId===todo.id).map(b=>b.id)),[line,setLine]=useState(""),[error,setError]=useState(""),[deleting,setDeleting]=useState(false);
   const existing=planner.todos?.some(t=>t.id===todo.id),update=(patch:Partial<PlannerTodo>)=>set(old=>({...old,...patch}));
-  const [discard,setDiscard]=useState(false);
+  const [discard,setDiscard]=useState(false),tools=useTimeGrowth(),goals=tools?activeGoals(tools.growth,tools.today):[],goal=goals.find(g=>g.id===v.goalId);
   const dirty=JSON.stringify(v)!==JSON.stringify(todo)||JSON.stringify(linked)!==JSON.stringify(planner.blocks.filter(b=>b.todoId===todo.id).map(b=>b.id));
   const close=()=>{if(busy)return;if(dirty)setDiscard(true);else onClose();};
   const perform=async(action:(t:PlannerTodo)=>Promise<void>)=>{const parsed=plannerTodoSchema.safeParse(v);if(!parsed.success){setError(parsed.error.issues[0].message);return;}try{setError("");await action(parsed.data);}catch(e){setError((e as Error).message);}};
@@ -106,7 +108,10 @@ function TodoDetails({todo,planner,date,busy,quick,onClose,onSave,onDelete,onPla
       <label className="todo-important"><input type="checkbox" checked={v.important??false} onChange={e=>update({important:e.target.checked})}/><Star size={15}/>중요한 To-do</label>
     </div>}
     {show("settings")&&<div className="form-grid todo-editor-fields">
-      <Input label="마감일 (선택)" type="date" value={v.dueDate??""} onChange={dueDate=>update({dueDate:dueDate||undefined})}/>
+      <Input label="마감일 (선택)" type="date" value={v.dueDate??""} onChange={dueDate=>update({dueDate:dueDate||undefined,...(dueDate?{}:{dueTime:undefined})})}/>
+      {v.dueDate&&<Input label="마감 시각 (선택)" type="time" value={v.dueTime??""} onChange={dueTime=>update({dueTime:dueTime||undefined})}/>}
+      {goals.length>0&&<Select label="분기 목표 (선택)" value={goal?.id??""} options={{"":"연결하지 않음",...Object.fromEntries(goals.map(g=>[g.id,g.title]))}} onChange={goalId=>update({goalId:goalId||undefined,milestoneId:undefined})}/>}
+      {goal&&goal.milestones.length>0&&<Select label="마일스톤 (선택)" value={v.milestoneId??""} options={{"":"고르지 않음",...Object.fromEntries(goal.milestones.map(m=>[m.id,m.title]))}} onChange={milestoneId=>update({milestoneId:milestoneId||undefined})}/>}
       <Select label="예상 정신적 부담 (선택)" value={String(v.mental??"")} options={{"":"미입력",1:"1",2:"2",3:"3",4:"4",5:"5"}} onChange={value=>update({mental:value?Number(value):undefined})}/>
       <Select label="예상 육체적 피로 (선택)" value={String(v.physical??"")} options={{"":"미입력",1:"1",2:"2",3:"3",4:"4",5:"5"}} onChange={value=>update({physical:value?Number(value):undefined})}/>
       <Input label="예상 소요 시간 (분, 선택)" type="number" min={5} max={720} value={v.estimate??""} hint="실제 수행 시간과 별도로 보관해요." onChange={n=>update({estimate:n?Number(n):undefined})}/>
@@ -114,7 +119,7 @@ function TodoDetails({todo,planner,date,busy,quick,onClose,onSave,onDelete,onPla
     </div>}
     {show("notes")&&<div className="field todo-editor-fields"><label>메모 (선택)<textarea rows={3} maxLength={1000} value={v.notes} onChange={e=>update({notes:e.target.value})}/></label></div>}
     {show("checklist")&&<section className="todo-detail-section"><h3>체크리스트</h3>{v.checklist.map(item=><div className="todo-checklist-row" key={item.id}><label><input type="checkbox" checked={item.done} onChange={e=>update({checklist:v.checklist.map(x=>x.id===item.id?{...x,done:e.target.checked}:x)})}/>{item.text}</label><button type="button" className="icon-button" aria-label={`${item.text} 체크리스트 항목 삭제`} onClick={()=>update({checklist:v.checklist.filter(x=>x.id!==item.id)})}><Trash2 size={14}/></button></div>)}<div className="todo-checklist-add" onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing&&e.target instanceof HTMLInputElement){e.preventDefault();addLine();}}}><Input label="체크리스트 항목" value={line} onChange={x=>setLine(x.slice(0,100))}/><button type="button" className="button secondary" disabled={!line.trim()||v.checklist.length>=30} onClick={addLine}>추가</button></div></section>}
-    {show("settings")&&<section className="todo-detail-section"><h3>일정에 배치하기</h3><p>한 To-do를 여러 시간대로 나눠서 배치할 수 있어요.</p>{onPlace?<button type="button" className="button secondary" disabled={busy||!v.title.trim()} onClick={()=>void perform(t=>onPlace(t,linked))}>저장하고 시간 정하기</button>:onPlan?<button type="button" className="button secondary" onClick={()=>{onClose();onPlan();}}>계획표에서 시간 정하기</button>:null}
+    {show("settings")&&<section className="todo-detail-section"><h3>일정에 배치하기</h3><p>한 To-do를 여러 시간대로 나눠서 배치할 수 있어요.</p>{tools&&existing&&todo.dueDate&&todo.status!=="done"&&<button type="button" className="button secondary" disabled={busy||dirty} title={dirty?"바꾼 내용을 먼저 저장해주세요":undefined} onClick={()=>{onClose();tools.open({kind:"backplan",todoId:todo.id});}}>마감 전까지 나눠 담기</button>}{onPlace?<button type="button" className="button secondary" disabled={busy||!v.title.trim()} onClick={()=>void perform(t=>onPlace(t,linked))}>저장하고 시간 정하기</button>:onPlan?<button type="button" className="button secondary" onClick={()=>{onClose();onPlan();}}>계획표에서 시간 정하기</button>:null}
       {planner.blocks.filter(b=>b.todoId===todo.id).map(b=><div className="todo-linked-row" key={b.id}><span>{b.title} · {b.start}–{b.end} · {b.kind==="fixed"?"매주 반복":b.date}</span>{onOpenSchedule&&<button type="button" className="text-link" disabled={busy} onClick={()=>onOpenSchedule(b)}>일정 열기</button>}</div>)}
       <details><summary>기존 일정 연결·해제</summary>{planner.blocks.length?planner.blocks.map(b=><label className="check-choice todo-link-choice" key={b.id}><input type="checkbox" checked={linked.includes(b.id)} disabled={!!b.todoId&&b.todoId!==todo.id} onChange={e=>setLinked(old=>e.target.checked?[...old,b.id]:old.filter(id=>id!==b.id))}/>{b.title} · {b.start}–{b.end}{b.todoId&&b.todoId!==todo.id?" · 다른 To-do에 연결됨":""}</label>):<p>등록된 일정이 없어요.</p>}</details>
     </section>}

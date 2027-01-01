@@ -1,4 +1,3 @@
-import { growthProposal } from "../lib/growth-proposal";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -117,12 +116,6 @@ test("빠른 독서 프로필은 불필요한 문항 없이 저장하고 새 운
 test("접힌 기능은 키보드로 누르는 버튼이며 내용은 팝업을 열 때만 마운트한다",()=>{
   const html=renderToStaticMarkup(<FeaturePanel title="처음 기입된 정보" caption="저장한 정보를 확인·수정"><div>긴 상세 내용</div></FeaturePanel>);
   assert.match(html,/aria-haspopup="dialog"/);assert.match(html,/aria-expanded="false"/);assert.doesNotMatch(html,/긴 상세 내용|feature-emoji/);
-});
-
-test("다음 주 조정은 확인할 추가 제안이며 고정 일정과 기존 기록을 바꾸지 않는다",()=>{
-  const app=state();app.planner={setupComplete:true,templates:[],blocks:[plannerBlockSchema.parse({id:"fixed",title:"수업",category:"study",kind:"fixed",date,start:"09:00",end:"10:00",weekdays:[1],excludedDates:[],location:"",task:"",mental:3,physical:2,shade:1})]};
-  const before=structuredClone(app),proposal=growthProposal(app,date,date);
-  assert.equal(proposal?.date,"2026-11-16");assert.equal(proposal?.start,"10:00");assert.equal(proposal?.mentalSource,"default");assert.deepEqual(app,before);
 });
 
 test("완료 체크와 실제 수행 반영 상태는 색상 없이도 텍스트로 구분된다",()=>{

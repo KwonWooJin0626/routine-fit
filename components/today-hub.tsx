@@ -14,16 +14,23 @@ import { SupplementChecks } from "./supplement-workspace";
 import type { SupplementStore } from "./use-supplement-journal";
 import { useVisibleMinute } from "./use-visible-minute";
 import { FeaturePanel } from "./feature-panel";
+import { DayCircle } from "./day-circle";
+import { DeadlineList,ReviewCard,StackList } from "./today-growth";
+import { useTimeGrowth } from "./time-growth-context";
+import { stackRows,type StackRow } from "@/lib/habit-stack";
+import { dday } from "@/lib/time-growth";
+import type { Deadline } from "@/lib/backplan";
 
 export type CheckFilter="all"|"agenda"|"routines"|"care";
-type Props={app:AppState;date:string;day?:Day;filter:CheckFilter;onFilter:(f:CheckFilter)=>void;store:SupplementStore;pet:PetResult|null;busy:boolean;onPlan:()=>void;onManage:()=>void;onCheckin:()=>void;onCustom:()=>void;onPet:()=>void;onSavePlanner:(p:Planner)=>Promise<void>;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord:(b:PlannerBlock,date:string)=>void;onBasic:()=>void;onChecked:()=>void;onManual:()=>void;checkReaction?:string;children:ReactNode;health:ReactNode;records:ReactNode;recommendation?:ReactNode};
+type Props={minute:number;deadlines:Deadline[];onHabit:(id:string)=>void;onHabitTime:(row:StackRow)=>void;app:AppState;date:string;day?:Day;filter:CheckFilter;onFilter:(f:CheckFilter)=>void;store:SupplementStore;pet:PetResult|null;busy:boolean;onPlan:()=>void;onManage:()=>void;onCheckin:()=>void;onCustom:()=>void;onPet:()=>void;onSavePlanner:(p:Planner)=>Promise<void>;onRecordTodo?:(todo:PlannerTodo,date:string)=>void;onRecord:(b:PlannerBlock,date:string)=>void;onBasic:()=>void;onChecked:()=>void;onManual:()=>void;checkReaction?:string;children:ReactNode;health:ReactNode;records:ReactNode;recommendation?:ReactNode};
 
 /** Planning and checking share occurrence IDs, never duplicate an activity. */
-export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,onManage,onCheckin,onCustom,onPet,onSavePlanner,onRecord,onRecordTodo,onBasic,onChecked,onManual,checkReaction,children,health,records,recommendation}:Props){
+export function TodayChecks({minute:clock,deadlines,onHabit,onHabitTime,app,date,day,filter,onFilter,store,pet,busy,onPlan,onManage,onCheckin,onCustom,onPet,onSavePlanner,onRecord,onRecordTodo,onBasic,onChecked,onManual,checkReaction,children,health,records,recommendation}:Props){
   const [expanded,setExpanded]=useState(false),[allEvents,setAllEvents]=useState(false),[allTodos,setAllTodos]=useState(false);
   const [editingTodo,setEditingTodo]=useState<PlannerTodo|null>(null);
   const [title,setTitle]=useState(""),[error,setError]=useState(""),[lastTodo,setLastTodo]=useState<string>();
   const now=useVisibleMinute(),today=localDate(),future=date>today,isToday=date===today,planner=app.planner??emptyPlanner();
+  const tools=useTimeGrowth(),habits=stackRows(app,date,isToday?clock:future?null:1440,app.activityJournal?.records??[]);
   const minute=isToday&&now?(now.getUTCHours()*60+now.getUTCMinutes()+540)%1440:null;
   const events=occurrencesInWindow(planner,date);
   const recorded=(b:PlannerBlock,d:string)=>planner.records?.some(r=>r.blockId===b.id&&r.date===d&&r.status==="done");
@@ -52,6 +59,8 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
     </div>
     {future&&<p className="check-date-notice" role="status">계획 미리보기 · 미래 날짜는 완료나 복용을 기록하지 않아요. <button className="text-link" onClick={onPlan}>이 날짜 계획하기</button></p>}
     {!future&&!isToday&&<p className="check-date-notice" role="status">지난 기록 입력 중 · {date}의 일정과 루틴에 기록해요. 수면은 기존 체크인의 실제 시각을 수정할 수 있어요.</p>}
+    {isToday&&<ReviewCard state={app} minute={clock}/>}
+    <details className="panel tg-day" hidden={filter!=="all"&&filter!=="agenda"}><summary><h2>하루 원</h2><small>계획과 실제를 24시간으로 보기</small></summary><DayCircle state={app} date={date} minute={minute} pet={pet?.document} onEmpty={onPlan} onEvent={onPlan}/></details>
     <div className="home-agenda-grid" hidden={filter!=="all"&&filter!=="agenda"}>
       <section className="panel home-agenda" aria-label="확인할 일정"><header><h2><CalendarDays size={17}/>{isToday?"지금 · 다음 일정":"이 날짜의 일정"}</h2><button className="text-link" onClick={onPlan}>계획 수정<ArrowRight size={14}/></button></header>
         {agenda.map(o=>{const active=minute!==null&&o.from<=minute&&o.until>minute;return <div className={`home-agenda-row ${active?"is-current":""}`} style={plannerSwatch(o.block.category,o.block.shade,planner.categoryColors)} key={`${o.block.id}-${o.date}`}><button className="routine-check" disabled={busy||future||o.date>today} aria-label={`${o.block.title} 일정 완료`} aria-pressed={false} onClick={()=>onRecord(o.block,o.date)}><span/></button><FeaturePanel title={o.block.title} caption={`${o.block.start}–${o.block.end}${active?" · 진행 중인 예정 일정":""}`}><p>{o.block.location||"등록한 장소가 없어요."}</p><p>{o.block.task||"세부 내용이 없어요."}</p><button className="button secondary" onClick={onPlan}>계획에서 수정</button></FeaturePanel></div>;})}
@@ -59,7 +68,7 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
         {!agenda.length&&<div className="home-empty"><p>{events.length?"이 날짜의 일정을 모두 체크했어요.":"아직 등록된 일정이 없어요."}</p><button className="button secondary" onClick={onPlan}><Plus size={15}/>일정 등록하기</button></div>}
       </section>
       <section className="panel home-todos" aria-label="To-do"><header><h2>To-do</h2><small>제목만 적어도 괜찮아요</small></header>
-        {(allTodos?regularTodos:regularTodos.slice(0,3)).map(t=><div key={t.id} className="home-todo"><input aria-label={`${t.title} To-do 완료`} type="checkbox" disabled={busy||!isToday} checked={false} onChange={()=>void toggle(t.id)}/><button type="button" className="home-todo-title" disabled={busy} aria-label={`${t.title} 수정`} onClick={()=>setEditingTodo(t)}>{t.important&&"★ "}{t.title}{todoTotals.get(t.id)&&<small className="todo-actual-total">실제 {Math.round(todoTotals.get(t.id)!.minutes)}분 · {todoTotals.get(t.id)!.count}회</small>}</button>{onRecordTodo&&<button type="button" className="text-link" disabled={busy} aria-label={`${t.title} 실천 기록`} onClick={()=>onRecordTodo(t,date)}>기록</button>}</div>)}
+        {(allTodos?regularTodos:regularTodos.slice(0,3)).map(t=><div key={t.id} className="home-todo"><input aria-label={`${t.title} To-do 완료`} type="checkbox" disabled={busy||!isToday} checked={false} onChange={()=>void toggle(t.id)}/><button type="button" className="home-todo-title" disabled={busy} aria-label={`${t.title} 수정`} onClick={()=>setEditingTodo(t)}>{t.important&&"★ "}{t.title}{t.dueDate&&<small className="tg-dday"> {dday(t.dueDate,today)}</small>}{todoTotals.get(t.id)&&<small className="todo-actual-total">실제 {Math.round(todoTotals.get(t.id)!.minutes)}분 · {todoTotals.get(t.id)!.count}회</small>}</button>{onRecordTodo&&<button type="button" className="text-link" disabled={busy} aria-label={`${t.title} 실천 기록`} onClick={()=>onRecordTodo(t,date)}>기록</button>}</div>)}
         {!todos.length&&<p className="muted">작은 To-do 하나로 시작해요.</p>}
         {regularTodos.length>3&&<button className="text-link" onClick={()=>setAllTodos(v=>!v)}>{allTodos?"접기":`To-do ${regularTodos.length-3}개 더 보기`}</button>}
         {overdueTodos.length>0&&<details><summary className="home-todo-group-label">기한 지남 · {overdueTodos.length}개</summary>
@@ -69,6 +78,8 @@ export function TodayChecks({app,date,day,filter,onFilter,store,pet,busy,onPlan,
         {lastTodo&&planner.todos?.some(t=>t.id===lastTodo&&t.status==="done")&&<button className="text-link" disabled={busy} onClick={()=>void toggle(lastTodo)}>방금 한 일 체크 되돌리기</button>}{error&&<p className="form-error" role="alert">{error}</p>}
       </section>
     </div>
+    {isToday&&tools&&<section className="panel tg-home" aria-label="다가오는 마감" hidden={filter!=="all"&&filter!=="agenda"}><header><h2>다가오는 마감</h2><button type="button" className="text-link" onClick={()=>tools.open({kind:"deadline"})}><Plus size={14}/>추가</button></header>{deadlines.length?<DeadlineList rows={deadlines} limit={3}/>:<p className="muted">마감을 적으면 거꾸로 세어 언제 할지 나눠 드려요.</p>}{deadlines.length>3&&<button type="button" className="text-link" onClick={()=>tools.open({kind:"deadline"})}>{deadlines.length-3}개 더 보기</button>}</section>}
+    {tools&&(isToday||habits.length>0)&&<section className="panel tg-home" aria-label="이어 하는 습관" hidden={filter!=="all"&&filter!=="routines"}><header><h2>이어 하는 습관</h2><button type="button" className="text-link" onClick={()=>tools.open({kind:tools.growth.stacks.some(s=>!s.endedAt)?"stacks":"stack"})}>{habits.length?"관리":"이어 붙이기"}</button></header>{habits.length?<StackList rows={habits} busy={busy} canCheck={!future} onToggle={onHabit} onTime={onHabitTime}/>:<p className="muted">수업이나 식사처럼 이미 하는 일 뒤에 작은 실천을 붙여 보세요.</p>}</section>}
     {editingTodo&&<PlannerTodoEditor key={editingTodo.id} todo={editingTodo} planner={planner} date={date} busy={busy} onClose={()=>setEditingTodo(null)} onSaved={()=>setEditingTodo(null)} onSave={onSavePlanner} onPlan={onPlan}/>}
     <section className="today-check-panel panel" aria-label="선택한 날의 루틴" hidden={filter!=="all"&&filter!=="routines"}><header><h2>{isToday?"오늘의 작은 실천":"이 날짜의 루틴"}</h2>{isToday&&<div><button className="text-link" disabled={busy} onClick={onCheckin}><Sparkles size={14}/>분량 조절</button><button className="text-link" disabled={busy} onClick={onCustom}><Plus size={14}/>직접 추가</button></div>}</header>
       {recommendation}
