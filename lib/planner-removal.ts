@@ -6,7 +6,7 @@ import type { BlockEditRequest } from "./planner-edit";
 export type RemovalScope="date"|"future"|"all";
 export type RemovalTarget={kind:"block"|"template";item:PlannerBlock|PlannerTemplate;date:string};
 export type RemovalRequest={scope:RemovalScope;date:string;blockIds:string[];templateIds:string[];removeLibrary:boolean;/** Blocks already recorded on `date`: a future removal keeps that day. */recordedBlockIds?:string[]};
-export type PlannerChange={remove?:RemovalRequest;edit?:BlockEditRequest;restorePlans?:Day[]};
+export type PlannerChange={remove?:RemovalRequest;edit?:BlockEditRequest;restorePlans?:Day[];/** Shown instead of the default saved message. */message?:string};
 export function removalCandidates(p:Planner,target:RemovalTarget){
   const group=target.item.groupId??target.item.id;
   const linked=(item:PlannerBlock|PlannerTemplate)=>item.groupId===group||item.id===group;

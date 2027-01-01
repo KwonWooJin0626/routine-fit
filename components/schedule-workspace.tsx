@@ -1,8 +1,8 @@
 "use client";
 import type { RecommendationMemory } from "@/lib/recommendation-model";
 import { useVisibleMinute } from "./use-visible-minute";
-import { useEffect,useRef,useState,type ReactNode } from "react";
-import { CalendarDays,ChevronLeft,ChevronRight,Plus,MapPin,Brain,Activity,Repeat2,Clock3,Trash2,Check,Link2,Palette,Folder,HelpCircle,X } from "lucide-react";
+import { useEffect,useLayoutEffect,useRef,useState,type ReactNode } from "react";
+import { CalendarDays,ChevronLeft,ChevronRight,Plus,MapPin,Brain,Activity,Repeat2,Clock3,Trash2,Check,Link2,Palette,Redo2,Undo2,Folder,HelpCircle,X } from "lucide-react";
 import { type AppState,type Schedule,localDate,toMinutes,toTime } from "@/lib/model";
 import { emptyPlanner,plannerBlockSchema,plannerSchema,plannerCategories,type Planner,type PlannerBlock,type PlannerTemplate,type PlannerTodo } from "@/lib/planner-model";
 import { addDate,weekday,mondayOf,weekdayNames,occursOn,blocksForDate,occurrencesInWindow,durationOf,validatePlanner,validatePlannerErrors,scheduleContext } from "@/lib/planner";
@@ -17,7 +17,7 @@ import { applyBlockEdit } from "@/lib/planner-edit";
 import { calendarRows } from "@/lib/planner-grid";
 import { PlannerRoutineAction } from "./planner-routine-action";
 import { RoutinePreviewDialog } from "./routine-preview-dialog";
-import type { Day } from "@/lib/model";
+import { applyPlannerStep,dropPlannerStep,emptyPlannerHistory,movePlannerStep,plannerStep,PlannerHistoryConflict,pushPlannerStep,todoStepLabel,type HistoryDirection } from "@/lib/planner-history";
 import { useChapterScroll } from "./use-chapter-scroll";
 import { recordOccurrence } from "@/lib/planner-progress";
 import { BlockPlacementPanel, PlacementRanges } from "./block-placement-panel";
@@ -86,7 +86,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const [todoEditor,setTodoEditor]=useState<{todo:PlannerTodo;date:string;quick?:boolean}|null>(null);
   useEffect(()=>{try{const saved=localStorage.getItem("routine-fit-plan-view");if(saved==="month"||saved==="week"||saved==="day")setMode(saved);else if(window.matchMedia("(max-width:700px)").matches)setMode("month");}catch{/* Browser storage is optional. */}},[]);
   const chooseMode=(value:PlannerView)=>{if(firstOpen)return;if(seed&&(busy||!discardDraft()))return;setSeed(null);draftDirty.current=false;setMode(value);setMobilePanel("calendar");setEditorOpen(value!=="month");try{localStorage.setItem("routine-fit-plan-view",value);}catch{/* Browser storage is optional. */}};
-  const [seed,setSeed]=useState<Seed|null>(null),[notice,setNotice]=useState(""),[undo,setUndo]=useState<{planner:Planner;plans?:Day[];label?:string}|null>(null);
+  const [seed,setSeed]=useState<Seed|null>(null),[notice,setNotice]=useState(""),[history,setHistory]=useState(emptyPlannerHistory);
   const [removal,setRemoval]=useState<{target:RemovalTarget;plan:RemovalPlan}|null>(null);
   const [editing,setEditing]=useState<RemovalTarget|null>(null);
   const [previewDate,setPreviewDate]=useState<string|null>(null);
@@ -95,7 +95,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const [placement,setPlacement]=useState<{category:PlannerBlock["category"];template?:PlannerTemplate;todo?:PlannerTodo;ranges:PlacementRange[]}|null>(null);
   const [timeEditing,setTimeEditing]=useState(false),[timeHint,setTimeHint]=useState("");
   const [timeDraft,setTimeDraft]=useState<{edit:TimeEdit;block:PlannerBlock}|null>(null),[timeSaving,setTimeSaving]=useState(false);
-  const timeSaveLock=useRef(false);
+  const timeSaveLock=useRef(false),historyLock=useRef(false);
   const compact=!fullTime&&!placement&&!timeEditing;
   const drag=useRef<{date:string;start:number}|null>(null),didDrag=useRef(false),scroller=useRef<HTMLDivElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -113,7 +113,8 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const occurrences=occurrencesInWindow(planner,selected);
   const doneCount=occurrences.filter(o=>planner.records?.some(r=>r.blockId===o.block.id&&r.date===o.date&&r.status==="done")).length;
   const mark=async(b:PlannerBlock,date:string,status:PlannerMark)=>{try{if(onRecord)await onRecord(b,date,status);else{if(status==="edit")return;const old=planner.records?.find(r=>r.blockId===b.id&&r.date===date);if(status==="clear"){if(old)await commit(recordOccurrence(planner,b,date,old.status,today));}else await commit(recordOccurrence(planner,b,date,status,today));}}catch(e){setNotice((e as Error).message);}};
-  const commit=async(next:Planner,change?:PlannerChange)=>{setNotice("");const parsed=plannerSchema.safeParse(next);if(!parsed.success)throw new Error(parsed.error.issues[0].message);const conflicts=validatePlannerErrors(parsed.data);if(conflicts.length)throw new Error(conflicts.join("\n"));await onSave(parsed.data,change);};
+  const commit=async(next:Planner,change?:PlannerChange)=>{setNotice("");const parsed=plannerSchema.safeParse(next);if(!parsed.success)throw new Error(parsed.error.issues[0].message);const conflicts=validatePlannerErrors(parsed.data);if(conflicts.length)throw new Error(conflicts.join("\n"));await onSave(parsed.data,change);return parsed.data;};
+  const remember=(next:Planner,label:string,restoreDays=false)=>setHistory(h=>pushPlannerStep(h,plannerStep(planner,next,label,restoreDays?state.days:undefined)));
   const timeDrag=usePlannerTimeDrag({planner,compact,disabled:busy||timeSaving||!!placement||!!seed||!!timeDraft||dialogOpen,
     context:`${mode}:${weekStart}:${selected}:${weekdaysOnly}`,scroller,onExpand:()=>setTimeEditing(true),onNotice:setTimeHint,onDrop:requestTimeEdit});
   const finishTimeEdit=()=>{timeDrag.cancel();setTimeEditing(false);setTimeDraft(null);};
@@ -124,7 +125,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     timeSaveLock.current=true;setTimeSaving(true);
     try{
       const next=applyTimeEdit(planner,edit,scope,()=>crypto.randomUUID());
-      await commit(next);setUndo({planner,plans:state.days});finishTimeEdit();
+      remember(await commit(next),`‘${expected.title}’ 시간 변경`,true);finishTimeEdit();
       setTimeHint(`${expected.title} · ${edit.targetDate} ${edit.start}–${edit.end==="00:00"?"24:00":edit.end}로 변경했어요.`);
     }finally{timeSaveLock.current=false;setTimeSaving(false);}
   }
@@ -148,8 +149,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     setNotice("");setPlacement(p=>p?{...p,ranges:[...p.ranges,range]}:p);
   };
   const confirmRemoval=async(target:RemovalTarget,request:RemovalRequest)=>{
-    await commit(applyBlockRemoval(planner,request),{remove:request});
-    setUndo({planner,plans:state.days,label:`‘${target.item.title}’ 블록을 제거했어요`});
+    remember(await commit(applyBlockRemoval(planner,request),{remove:request}),`‘${target.item.title}’ 블록 제거`,true);
     setRemoval(null);
     if(target.kind==="block"){draftDirty.current=false;setSeed(null);}
   };
@@ -165,7 +165,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     return changePlannerBlock(planner,block,{old,date:seed?.date??selected,scope,groupId,keep,ranges:seed?.ranges?ranges??seed.ranges:undefined},()=>crypto.randomUUID());
   };
   const saveBlock=async(block:PlannerBlock,scope:"date"|"all",keep:boolean,ranges?:PlacementRange[])=>{
-    const next=blockChange(block,scope,keep,ranges);await commit(next);setUndo({planner});
+    const next=blockChange(block,scope,keep,ranges);remember(await commit(next),`‘${block.title}’ 일정 ${seed?.block?"수정":"추가"}`);
     if(seed?.ranges)setSelected((ranges??seed.ranges)[0].date);else if(block.kind==="once")setSelected(block.date);
     setSeed(null);setPlacement(null);
   };
@@ -179,8 +179,8 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
       date:date??selected,quick:true,
     });
   };
-  const saveTodo=async(next:Planner,change?:PlannerChange)=>{await commit(next,change);setUndo({planner,plans:state.days});};
-  const completeTodo=(id:string)=>void commit(toggleTodo(planner,id)).then(()=>setUndo({planner})).catch(e=>setNotice(e.message));
+  const saveTodo=async(next:Planner,change?:PlannerChange)=>{const saved=await commit(next,change);remember(saved,todoStepLabel(planner,saved),true);};
+  const completeTodo=(id:string)=>void commit(toggleTodo(planner,id)).then(saved=>remember(saved,todoStepLabel(planner,saved))).catch(e=>setNotice(e.message));
   const visibleOverlaps=mode==="month"?[]:dates.flatMap(date=>calendarSegments(planner,date).filter(s=>s.occurrences.length>1).map(segment=>({date,segment})));
   const point=(e:React.PointerEvent<HTMLDivElement>)=>Math.max(0,Math.min(47,Math.floor((e.clientY-e.currentTarget.getBoundingClientRect().top)/24)));
   const placeTemplate=(id:string,date:string,slot:number)=>{const template=planner.templates.find(t=>t.id===id);if(!template)return;const start=slot*30;startNew({date,start:toTime(start),end:toTime(start+durationOf(template)),template});setDragTemplate(null);};
@@ -222,13 +222,39 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const finishGuide=()=>{setManualGuide(false);if(gettingStarted?.status==="registered")void commit({...planner,gettingStarted:{...gettingStarted,dismissed:true}}).catch(e=>setNotice((e as Error).message));};
   const saveFirst=async(block:PlannerBlock)=>{
     const next=changePlannerBlock(planner,block,{date:block.date,scope:"all",groupId:block.id,keep:false},()=>crypto.randomUUID());
-    await commit(next);setUndo({planner});const displayDate=firstScheduleDate(block);setSelected(displayDate);setMode(desktopPanel?"week":"day");setEditorOpen(true);setFullTime(false);if(weekday(displayDate)===0||weekday(displayDate)===6)setWeekdaysOnly(false);
+    remember(await commit(next),`‘${block.title}’ 일정 추가`);const displayDate=firstScheduleDate(block);setSelected(displayDate);setMode(desktopPanel?"week":"day");setEditorOpen(true);setFullTime(false);if(weekday(displayDate)===0||weekday(displayDate)===6)setWeekdaysOnly(false);
     setFirstOpen(false);setFirstDraft(null);setManualGuide(false);setHighlightId(block.id);
   };
   useEffect(()=>{if(!highlightId)return;const raf=requestAnimationFrame(()=>{const block=Array.from(workspace.current?.querySelectorAll<HTMLElement>(".sp-event[data-block-id]")??[]).find(node=>node.dataset.blockId===highlightId);if(block&&scroller.current){scroller.current.scrollTop=Math.max(0,parseFloat(block.style.top)-70);const rect=block.getBoundingClientRect();if(rect.top<70||rect.bottom>window.innerHeight-80)block.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});block.querySelector<HTMLButtonElement>(".sp-event-open")?.focus({preventScroll:true});}});return()=>cancelAnimationFrame(raf);},[highlightId,mode,selected]);
-  usePlannerViewport(scroller,workspace,`${mode}:${compact}:${selected}:${editorOpen}:${firstOpen}:${guideVisible}:${!!undo}:${!!placement}:${!!timeHint}:${desktopPanel}:${drawerOpen}`);
+  usePlannerViewport(scroller,workspace,`${mode}:${compact}:${selected}:${editorOpen}:${firstOpen}:${guideVisible}:${!!placement}:${!!timeHint}:${desktopPanel}:${drawerOpen}`);
   const firstEditor=firstOpen&&draft?<FirstScheduleEditor draft={draft} onDraft={setFirstDraft} inline={desktopPanel} busy={busy} onClose={()=>setFirstOpen(false)} onSave={saveFirst}/>:null;
   const blockEditor=seed?<BlockEditor key={`${seed.block?.id??"new"}:${seed.date}:${seed.start}`} inline={desktopPanel} onDirtyChange={dirty=>{draftDirty.current=dirty;}} categoryColors={planner.categoryColors} todos={planner.todos??[]} previewWarnings={(b,scope,ranges)=>{try{const next=blockChange(b,scope,false,ranges);const affected=new Set(next.blocks.filter(x=>!planner.blocks.some(old=>old.id===x.id)||scope==="all"&&x.id===seed.block?.id).map(x=>x.id));return validatePlanner(next,affected);}catch{return [];}}} seed={seed} busy={busy} error={notice} onClose={()=>{if(!busy&&discardDraft()){draftDirty.current=false;setSeed(null);}}} onSave={saveBlock} onRemove={b=>requestRemoval({kind:"block",item:b,date:seed.date})} onEditAll={b=>{setEditing({kind:"block",item:b,date:seed.date});setSeed(null);}}/>:null;
+  const undoStep=history.past.at(-1),redoStep=history.future.at(-1);
+  const historyLocked=busy||timeSaving||firstOpen||dialogOpen||!!seed||!!placement||!!timeDraft||!!timeDrag.selected;
+  const travel=async(direction:HistoryDirection)=>{
+    const step=direction==="undo"?undoStep:redoStep;
+    if(!step||historyLocked||historyLock.current)return;
+    historyLock.current=true;setTimeHint("");
+    try{
+      const recorded=new Set([...(planner.records??[]).map(r=>r.blockId),...actualRecords.filter(r=>!r.cancelled).flatMap(r=>r.sources.filter(x=>x.kind==="planner").map(x=>x.id))]);
+      await commit(applyPlannerStep(planner,step,direction,recorded),{restorePlans:step.plans,message:`${direction==="undo"?"되돌렸어요":"다시 실행했어요"}: ${step.label}`});
+      setHistory(h=>movePlannerStep(h,direction,state.days));
+    }catch(e){
+      if(e instanceof PlannerHistoryConflict){setHistory(h=>dropPlannerStep(h,direction));setNotice(`${step.label}: ${e.message} ${direction==="undo"?"되돌리지":"다시 실행하지"} 않았어요.`);}
+      else setNotice((e as Error).message);
+    }finally{historyLock.current=false;}
+  };
+  const travelRef=useRef(travel);
+  useLayoutEffect(()=>{travelRef.current=travel;});
+  useEffect(()=>{
+    const shortcut=(e:KeyboardEvent)=>{
+      if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing)return;
+      const key=e.key.toLowerCase(),direction=key==="z"?e.shiftKey?"redo":"undo":key==="y"&&!e.shiftKey?"redo":null;
+      if(!direction||document.querySelector("dialog[open]")||(e.target as HTMLElement|null)?.closest?.("input,textarea,select,[contenteditable=true]"))return;
+      e.preventDefault();void travelRef.current(direction);
+    };
+    window.addEventListener("keydown",shortcut);return()=>window.removeEventListener("keydown",shortcut);
+  },[]);
   const viewControls=<div className="sp-view-switch sp-main-view" role="group" aria-label="계획표 보기">
       {(Object.keys(plannerViews) as PlannerView[]).map(view=><button type="button" key={view} disabled={!!placement||firstOpen} aria-pressed={mode===view} onClick={()=>chooseMode(view)}>{plannerViews[view]}</button>)}
     </div>;
@@ -238,7 +264,10 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     {guideVisible&&<FirstScheduleGuide phase={guidePhase} resuming={!!draft} canCheck={!!firstBlock&&firstScheduleEnded(firstBlock,firstDate,now??new Date())} busy={busy} onStart={startFirst} onLater={deferGuide} onDone={finishGuide} onChecks={()=>onChecks?.(firstDate)} onPet={onPet}/>}
     {!guideVisible&&!firstOpen&&gettingStarted?.status==="deferred"&&<button className="text-link first-schedule-resume" type="button" disabled={busy} onClick={()=>draft?startFirst():setManualGuide(true)}>{draft?"첫 일정 이어서 작성":"첫 일정 안내 다시 보기"}</button>}
     <div className="sp-topbar" data-time-tools={mode==="month"||editorOpen}>
-      {viewControls}
+      <div className="sp-view-group">{viewControls}<div className="sp-history" role="group" aria-label="계획 변경 되돌리기">
+        <button type="button" aria-label="되돌리기" title={undoStep?`되돌리기: ${undoStep.label}`:"되돌릴 변경이 없어요"} disabled={historyLocked||!undoStep} onClick={()=>void travel("undo")}><Undo2 size={18}/></button>
+        <button type="button" aria-label="다시 실행" title={redoStep?`다시 실행: ${redoStep.label}`:"다시 실행할 변경이 없어요"} disabled={historyLocked||!redoStep} onClick={()=>void travel("redo")}><Redo2 size={18}/></button>
+      </div></div>
       {mode==="month"?<div className="sp-toolbar-modes"><div className="month-display-toggles sp-view-switch" role="group" aria-label="월간 일정 표시 설정">
         <button type="button" role="switch" aria-checked={monthDisplay.condensed} onClick={()=>setMonthDisplay(v=>({...v,condensed:!v.condensed}))}><span className="month-switch-track" aria-hidden="true"><i/></span>일정 생략</button>
         <button type="button" role="switch" aria-checked={monthDisplay.excludeFixed} onClick={()=>setMonthDisplay(v=>({...v,excludeFixed:!v.excludeFixed}))}><span className="month-switch-track" aria-hidden="true"><i/></span>고정 스케줄 제외</button>
@@ -248,7 +277,6 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
         {mode==="month"?<button type="button" className="button secondary" aria-label="To-do 추가" title="To-do 추가" disabled={busy} onClick={()=>addMonthTodo(selected)}><Plus size={15}/><span className="sp-top-action-label">To-do 추가</span></button>:<button type="button" className="button secondary" aria-label="블록 추가" title="블록 추가" disabled={busy||timeSaving||!!placement||!!timeDrag.selected} onClick={()=>beginPlacement("study")}><Plus size={15}/><span className="sp-top-action-label">블록 추가</span></button>}
       </>}{libraryAction}</div>
     </div>
-    {undo&&<div className="sp-undo" role="status"><span>{undo.label??"방금 바꾼 계획"}</span><button className="text-link" disabled={busy} onClick={()=>void onSave({...undo.planner,records:planner.records},{restorePlans:undo.plans}).then(()=>{setUndo(null);setNotice("");}).catch(e=>setNotice(e.message))}>되돌리기</button></div>}
     <div className="sp-split" data-side-panel={desktopPanel&&(drawerOpen||!!seed||firstOpen)} data-mobile-library={!desktopPanel&&drawerOpen&&!seed}><div className="sp-planning-canvas" inert={firstOpen||undefined}>
     {mode==="month"&&<PlannerMonthView displayOptions={monthDisplay} executionRecords={actualRecords} onEditActual={onEditActual} planner={planner} selected={selected} today={today} busy={busy} onSelect={setSelected} onDay={()=>chooseMode("day")}
       onAdd={addMonthTodo} onEditTodo={(todo,date)=>setTodoEditor({todo,date})}
@@ -300,10 +328,10 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     </div>
     {!desktopPanel&&(firstEditor??blockEditor)}
     {overlapMemo&&<OverlapDialog executionRecords={executionRecords??state.activityJournal?.records} segment={calendarSegments(planner,overlapMemo.date).find(s=>s.from===overlapMemo.segment.from&&s.until===overlapMemo.segment.until)??overlapMemo.segment} date={overlapMemo.date} today={today} planner={planner} busy={busy} onClose={()=>setOverlapMemo(null)} onEdit={(b,d)=>{setOverlapMemo(null);openBlock(b,d);}} onMark={(b,d,status)=>{setOverlapMemo(null);void mark(b,d,status);}} onCompleteTodo={completeTodo}/>}
-    {showColors&&<PlannerCategoryColors planner={planner} busy={busy} onClose={()=>setShowColors(false)} onSave={async colors=>{await commit({...planner,categoryColors:colors});setUndo({planner});}}/>}
+    {showColors&&<PlannerCategoryColors planner={planner} busy={busy} onClose={()=>setShowColors(false)} onSave={async colors=>{remember(await commit({...planner,categoryColors:colors}),"카테고리 색상 변경");}}/>}
     {previewDate&&<RoutinePreviewDialog key={previewDate} recommendationMemory={recommendationMemory} state={state} date={previewDate} today={today} onClose={()=>setPreviewDate(null)}/>}
     {timeDraft&&<PlannerTimeChangeDialog planner={planner} block={timeDraft.block} edit={timeDraft.edit} busy={busy||timeSaving} onClose={()=>{finishTimeEdit();setTimeHint("변경을 취소하고 원래 일정을 유지했어요.");}} onConfirm={scope=>saveTimeEdit(timeDraft.edit,scope,timeDraft.block)}/>}
-    {editing&&<BlockEditDialog planner={planner} target={editing} busy={busy} onClose={()=>setEditing(null)} onConfirm={async request=>{await commit(applyBlockEdit(planner,request),{edit:request});setUndo({planner,plans:state.days});setEditing(null);setNotice("");}}/>}
+    {editing&&<BlockEditDialog planner={planner} target={editing} busy={busy} onClose={()=>setEditing(null)} onConfirm={async request=>{remember(await commit(applyBlockEdit(planner,request),{edit:request}),`‘${request.content.title}’ 블록 수정`,true);setEditing(null);setNotice("");}}/>}
     {removal&&<BlockRemovalDialog {...removal} busy={busy} onClose={()=>{setRemoval(null);setNotice("");}} onConfirm={request=>confirmRemoval(removal.target,request)}/>}
     {todoEditor&&<PlannerTodoEditor key={todoEditor.todo.id} {...todoEditor} planner={planner} busy={busy} onSave={saveTodo}
       onClose={()=>{if(!busy)setTodoEditor(null);}} onSaved={()=>setTodoEditor(null)}
