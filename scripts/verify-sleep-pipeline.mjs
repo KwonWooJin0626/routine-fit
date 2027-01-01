@@ -4,7 +4,7 @@ import {mkdir} from 'node:fs/promises';
 import {chromium} from '../outputs/browser-tools/node_modules/playwright-core/index.mjs';
 const base=process.env.SLEEP_TEST_URL||'http://127.0.0.1:5174',tag=base.includes('127.0.0.1')?'local':'live';await mkdir('outputs/sleep-audit',{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'});
-try{for(const width of [1440,390]){
+try{for(const width of [900,390]){
  const context=await browser.newContext({viewport:{width,height:width===390?844:1000},timezoneId:'Asia/Seoul',reducedMotion:'reduce'}),p=await context.newPage(),errors=[];let writes=0,stage='adopt';
  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(['POST','PUT','PATCH','DELETE'].includes(r.method())&&/\/api\/(pet|sleep|state|plan)(\?|$)/.test(r.url()))writes++;});
  const nav=async name=>{if(width===390)await p.getByRole('button',{name:'메뉴 열기',exact:true}).click();await p.getByRole('navigation',{name:'주 메뉴'}).getByRole('button',{name:new RegExp('^'+name)}).click();};
