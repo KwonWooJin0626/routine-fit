@@ -35,9 +35,9 @@
 .sp-workspace .sp-event-open{position:relative;padding:7px 7px 6px 28px;gap:3px;color:var(--block-text,#334155);border-radius:12px}
 .sp-workspace .sp-event strong{font-size:12px;line-height:1.35;font-weight:600;text-decoration:none!important;padding-right:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-workspace .sp-event strong>svg{display:inline;vertical-align:-1px;margin-right:2px}
-.sp-workspace .sp-event small{color:var(--block-muted,#526172);font-size:11px;line-height:1.35;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-workspace .sp-event small{color:var(--block-muted,#526172);font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sp-workspace .sp-event[data-short=true] .sp-event-open{padding-top:4px;padding-bottom:3px}
-.sp-workspace .sp-event[data-short=true] strong{font-size:11px}
+.sp-workspace .sp-event[data-short=true] strong{font-size:12px}
 .sp-workspace .sp-event:is([data-execution=confirmed],[data-execution=checked]) strong{padding-right:23px}
 .sp-workspace .sp-event-complete{top:5px;left:5px;border-radius:6px;border-color:#718095;background:#ffffffa6;color:#334155}
 .sp-workspace .sp-event-complete[aria-pressed=true]{background:var(--block-accent,#6d82b8);border-color:var(--block-accent,#6d82b8);color:#fff}
@@ -63,7 +63,7 @@
 .sp-workspace .month-cell:is(:hover,[data-selected=true],[data-preview=true]){background:#fcf4ef}
 .sp-workspace .month-date[aria-current=date] span{background:#fceeea;color:#a44741}
 .sp-workspace .month-date[aria-pressed=true]:not([aria-current]) span{outline-color:#a44741}
-.sp-workspace .month-chip{background:var(--block-bg,#f1f4f8);color:var(--block-text,#334155);border-inline-start:3px solid var(--block-accent,#6d82b8);border-radius:6px;font-size:11px;font-weight:500}
+.sp-workspace .month-chip{background:var(--block-bg,#f1f4f8);color:var(--block-text,#334155);border-inline-start:3px solid var(--block-accent,#6d82b8);border-radius:6px;font-size:12px;font-weight:500}
 .sp-workspace .month-chip-time{color:var(--block-muted,#526172)}
 .sp-workspace :is(.month-item-list li,.sp-template,.sp-block-preview),.sp-block-editor .sp-block-preview{background:var(--block-bg,#f1f4f8);color:var(--block-text,#334155);border-color:#e4e9ef;border-left-color:var(--block-accent,#6d82b8)}
 .sp-workspace .sp-template{border-radius:12px;border-left:3px solid var(--block-accent,#6d82b8)}
@@ -83,7 +83,7 @@
  .sp-workspace .sp-toolbar{padding:14px 12px 10px}
  .sp-workspace .sp-event strong{font-size:12px}
  .sp-workspace .sp-event-open{padding-left:29px}
- .sp-workspace .sp-event small{font-size:11px}
+ .sp-workspace .sp-event small{font-size:12px}
  .sp-workspace .month-chip-time{display:none}
 }
 @media(prefers-reduced-motion:no-preference){.sp-workspace .sp-event::before{transition:box-shadow .14s ease}.sp-workspace .sp-view-switch button{transition:background .14s ease}}

@@ -28,14 +28,14 @@
   position: relative; align-self: start; margin: 1px 2px; padding: 1px 5px; min-width: 0;
   min-height: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   border-radius: 5px; border-inline-start: 3px solid hsl(var(--block-hue) 55% 53%);
-  text-align: start; font-size: 11px; font-weight: 650;
+  text-align: start; font-size: 12px; font-weight: 650;
   background: hsl(var(--block-hue) var(--block-sat) var(--block-light));
   color: hsl(var(--block-hue) 40% 27%);
 }
 .month-chip.schedule { border-inline-start-width: 1px; }
 .month-chip.due { border-inline-start-style: dashed; }
 .month-chip.is-done, .month-item-list .is-done .month-item-title span { text-decoration: line-through; }
-.month-overflow { grid-row: 4; position: relative; justify-self: center; align-self: start; font-size: 11px; font-weight: 650; color: #596477; min-height: 24px; }
+.month-overflow { grid-row: 4; position: relative; justify-self: center; align-self: start; font-size: 12px; font-weight: 650; color: #596477; min-height: 24px; }
 .month-day-panel, .month-unassigned { padding-top: 14px; margin-top: 16px; border-top: 1px solid var(--line); }
 .month-day-panel { scroll-margin-top: 80px; }
 .month-day-panel h4 { margin: 9px 0 5px; color: #556277; }
@@ -72,7 +72,7 @@
   .month-planner-header > .button { padding: 6px 9px; min-height: 38px; }
   .month-planner-header > .button svg { width: 13px; }
   .month-week { grid-template-rows: 32px 20px 20px 22px; }
-  .month-chip { margin-inline: 1px; padding-inline: 2px; min-height: 17px; font-size: 10px; }
+  .month-chip { margin-inline: 1px; padding-inline: 2px; min-height: 17px; font-size: 12px; text-overflow: clip; letter-spacing: -.4px; }
   .month-overflow { min-height: 22px; }
   dialog.dialog.todo-editor-dialog {
     inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 84dvh;
@@ -125,11 +125,11 @@
 .sp-drawer { border:1px solid hsl(var(--block-hue) 30% 82%); border-radius:10px; margin-top:8px; background:hsl(var(--block-hue) 45% 97%); }
 .sp-drawer > summary { display:flex; align-items:center; gap:8px; cursor:pointer; padding:12px; list-style:none; color:hsl(var(--block-hue) 40% 30%); }
 .sp-drawer > summary span { flex:1; word-break:keep-all; overflow-wrap:break-word; font-size:13px; font-weight:650; }
-.sp-drawer > summary small { white-space:nowrap; font-size:11px; }
+.sp-drawer > summary small { white-space:nowrap; font-size:12px; }
 .sp-drawer > summary::after { content:'⌄'; }
 .sp-drawer[open] > summary::after { content:'⌃'; }
 .sp-drawer-body { padding:0 10px 10px; }
-@media(max-width:700px) { .sp-workspace[data-view="month"] .month-planner { height:calc(100dvh - 240px); min-height:400px; padding:8px; } .sp-workspace[data-view="month"] .month-chip { min-height:18px; font-size:10px; } }
+@media(max-width:700px) { .sp-workspace[data-view="month"] .month-planner { height:calc(100dvh - 240px); min-height:400px; padding:8px; } .sp-workspace[data-view="month"] .month-chip { min-height:18px; font-size:12px; } }
 
 .content[data-space="planner"] { row-gap:8px; }
 .content[data-space="planner"] .sp-main-view { margin-bottom:0; }
@@ -137,7 +137,7 @@
 .sp-workspace[data-view="month"] { position:relative; }
 .sp-workspace[data-view="month"] > .feature-panel { position:absolute; right:0; top:0; width:fit-content; margin:0; }
 .sp-workspace[data-view="month"] > .feature-panel .feature-action { white-space:nowrap; }
-@media(max-width:400px) { .sp-workspace[data-view="month"] > .feature-panel .feature-action { font-size:11px; padding-inline:5px; } .sp-main-view button { min-width:48px; } }
+@media(max-width:400px) { .sp-workspace[data-view="month"] > .feature-panel .feature-action { font-size:12px; padding-inline:5px; } .sp-main-view button { min-width:48px; } }
 
 .month-display-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;}
 .month-display-toggles button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:4px 0;font-size:12px;white-space:nowrap;}

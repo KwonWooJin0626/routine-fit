@@ -23,7 +23,7 @@ export function PlannerTodos({executionRecords=[],planner,date,busy,compact=fals
   const perform=async(action:()=>Promise<void>)=>{try{setError("");await action();}catch(e){setError((e as Error).message);}};
   const add=async()=>{if(!title.trim())return;const todo=plannerTodoSchema.parse({...draft(),title:title.trim()});await onSave(upsertTodo(planner,todo));setTitle("");};
   return <section className={`planner-todos ${compact?"is-compact":""}`} aria-label="To-do 목록">
-    <header><div><span className="eyebrow">TO-DO</span><h3>{compact?"오늘의 To-do":"To-do"}</h3></div><span>{day.filter(t=>t.status==="done").length}/{day.length} 완료</span></header>
+    <header><div><h3>{compact?"오늘의 To-do":"To-do"}</h3></div><span>{day.filter(t=>t.status==="done").length}/{day.length} 완료</span></header>
     <form className="todo-quick-add" onSubmit={e=>{e.preventDefault();void perform(add);}}><label className="sr-only" htmlFor={compact?"home-todo-title":"planner-todo-title"}>새 To-do 제목</label><input id={compact?"home-todo-title":"planner-todo-title"} value={title} maxLength={60} disabled={busy} placeholder="To-do를 입력하고 Enter" onChange={e=>setTitle(e.target.value)}/><button type="submit" className="icon-button" disabled={busy||!title.trim()} aria-label="To-do 추가"><Plus size={18}/></button></form>
     <button type="button" className="text-link todo-new-details" disabled={busy} onClick={()=>setEditing(draft())}>새 To-do 세부 설정</button>
     {!compact&&<div className="todo-filters" role="group" aria-label="To-do 보기">{Object.entries({day:"선택한 날",unplaced:"시간 미정",all:"전체"}).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}</div>}
