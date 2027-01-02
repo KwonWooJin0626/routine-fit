@@ -10,7 +10,7 @@ import { addDate,mondayOf,blocksForDate,occurrencesInWindow,validatePlanner,sche
 import { type AppState,defaultAnswers,defaultSchedule,initialCheckin,stateSchema,daySchema } from "../lib/model";
 import { buildRoutinePreview } from "../lib/routine-preview";
 import { buildTimeline,validateSchedule } from "../lib/engine";
-import { applyBlockRemoval,removalCandidates,removeSavedBlockPlans,restoreSavedBlockPlans,type RemovalRequest } from "../lib/planner-removal";
+import { applyBlockRemoval,removalCandidates,removalPlan,removeSavedBlockPlans,restoreSavedBlockPlans,type RemovalRequest } from "../lib/planner-removal";
 import { applyBlockEdit,editSavedBlockPlans,blockContentSchema,type BlockEditRequest } from "../lib/planner-edit";
 import { calendarRows,calendarEventRect,SLOT_HEIGHT,GAP_HEIGHT } from "../lib/planner-grid";
 
@@ -164,6 +164,32 @@ test("제외 날짜·종료된 반복과 무기한 반복 및 자정 넘는 일�
   const request:RemovalRequest={scope:"date",date,blockIds:p.blocks.map(b=>b.id),templateIds:[],removeLibrary:false};
   assert.deepEqual(applyBlockRemoval(p,request),p);
   const future=applyBlockRemoval(p,{...request,scope:"future"});assert.ok(future.blocks.some(b=>b.id==="night"));assert.equal(future.blocks.find(b=>b.id==="ended")?.until,"2026-10-13");assert.equal(blocksForDate(future,"2026-10-22").length,0);
+});
+
+test("같은 블록이 더 있을 때만 범위를 묻고 이 블록만 제거는 고른 날짜 하나만 지운다",()=>{
+  const repeat=block({groupId:"family"}),once=block({id:"once",kind:"once",date,weekdays:[]}),template={...block(),id:"template",groupId:"family"};
+  const p={...emptyPlanner(),blocks:[repeat,once],templates:[template]};
+  const plan=removalPlan(p,{kind:"block",item:repeat,date},date);
+  assert.ok(plan.all);assert.equal(plan.all.removeLibrary,false);assert.deepEqual(plan.all.blockIds,[repeat.id]);
+  const one=applyBlockRemoval(p,plan.one);
+  assert.deepEqual(blocksForDate(one,date).map(b=>b.id),["once"]);assert.equal(blocksForDate(one,"2026-10-22").length,1);assert.equal(one.templates.length,1);
+  assert.equal(removalPlan(p,{kind:"block",item:once,date},date).all,undefined);
+  const library=removalPlan(p,{kind:"template",item:template,date},date);
+  const onlyLibrary=applyBlockRemoval(p,library.one);assert.equal(onlyLibrary.templates.length,0);assert.deepEqual(onlyLibrary.blocks,p.blocks);
+  assert.equal(library.all?.removeLibrary,true);
+  assert.equal(removalPlan({...p,blocks:[once]},{kind:"template",item:template,date},date).all,undefined);
+});
+test("모두 제거해도 오늘 이미 기록한 일정과 저장된 계획 행은 남긴다",()=>{
+  const p={...emptyPlanner(),blocks:[block({groupId:"family"}),block({id:"once",groupId:"family",kind:"once",date,weekdays:[]})]};
+  const {all}=removalPlan(p,{kind:"block",item:p.blocks[0],date},date,b=>b.id==="once");
+  const next=applyBlockRemoval(p,all!);
+  assert.deepEqual(blocksForDate(next,date).map(b=>b.id),["once"]);assert.equal(blocksForDate(next,"2026-10-22").length,0);
+  const saved=buildPlannedDay(a,c,"full",defaultSchedule,[],undefined,date,true,p),[day]=removeSavedBlockPlans([saved],all!);
+  assert.ok(day.timeline.some(t=>t.id.startsWith("plan-once-")));assert.ok(!day.timeline.some(t=>t.id.startsWith("plan-class-1-")));
+});
+test("자정을 넘긴 일정은 다음 날에서 열어도 시작한 날의 일정을 제거한다",()=>{
+  const night=block({id:"night",kind:"once",date:"2026-10-14",weekdays:[],start:"22:00",end:"07:00"}),p={...emptyPlanner(),blocks:[night]};
+  assert.equal(applyBlockRemoval(p,removalPlan(p,{kind:"block",item:night,date},date).one).blocks.length,0);
 });
 
 test("주간 반복은 요일·시작/종료일·해당 날짜 제외에 맞춰 하루로 가져온다",()=>{
