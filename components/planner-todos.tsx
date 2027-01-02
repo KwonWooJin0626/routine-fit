@@ -4,7 +4,7 @@ import { CalendarDays,Check,ClipboardList,ListChecks,Palette,Plus,Settings2,Star
 import { todoExecutionTotals } from "@/lib/planner-actual";
 import type { PetExecution } from "@/lib/pet-model";
 import { plannerSwatch } from "@/lib/planner-colors";
-import { plannerCategories,plannerTodoSchema,type Planner,type PlannerTodo,type PlannerBlock } from "@/lib/planner-model";
+import { MAX_TODO_MINUTES,plannerCategories,plannerTodoSchema,type Planner,type PlannerTodo,type PlannerBlock } from "@/lib/planner-model";
 import { upsertTodo,toggleTodo,removeTodo,todosForDate } from "@/lib/planner-todos";
 import { createPlannerDragPreview } from "@/lib/planner-drag-preview";
 import { Dialog,Input,Select } from "./forms";
@@ -114,7 +114,7 @@ function TodoDetails({todo,planner,date,busy,quick,onClose,onSave,onDelete,onPla
       {goal&&goal.milestones.length>0&&<Select label="마일스톤 (선택)" value={v.milestoneId??""} options={{"":"고르지 않음",...Object.fromEntries(goal.milestones.map(m=>[m.id,m.title]))}} onChange={milestoneId=>update({milestoneId:milestoneId||undefined})}/>}
       <Select label="예상 정신적 부담 (선택)" value={String(v.mental??"")} options={{"":"미입력",1:"1",2:"2",3:"3",4:"4",5:"5"}} onChange={value=>update({mental:value?Number(value):undefined})}/>
       <Select label="예상 육체적 피로 (선택)" value={String(v.physical??"")} options={{"":"미입력",1:"1",2:"2",3:"3",4:"4",5:"5"}} onChange={value=>update({physical:value?Number(value):undefined})}/>
-      <Input label="예상 소요 시간 (분, 선택)" type="number" min={5} max={720} value={v.estimate??""} hint="실제 수행 시간과 별도로 보관해요." onChange={n=>update({estimate:n?Number(n):undefined})}/>
+      <Input label="예상 소요 시간 (분, 선택)" type="number" min={5} max={MAX_TODO_MINUTES} value={v.estimate??""} hint="실제 수행 시간과 별도로 보관해요." onChange={n=>update({estimate:n?Number(n):undefined})}/>
       <div className="form-span"><Input label="장소 (선택)" value={v.location} onChange={location=>update({location:location.slice(0,100)})}/></div>
     </div>}
     {show("notes")&&<div className="field todo-editor-fields"><label>메모 (선택)<textarea rows={3} maxLength={1000} value={v.notes} onChange={e=>update({notes:e.target.value})}/></label></div>}

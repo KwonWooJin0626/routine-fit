@@ -83,6 +83,8 @@ import { RoutineEvidencePanel } from "./routine-evidence-panel";
 import { TimeGrowthProvider,type GrowthFlow } from "./time-growth-context";
 import { ReviewSettings,TimeGrowthDialogs } from "./time-growth-dialogs";
 import { useVisibleMinute } from "./use-visible-minute";
+import { useDayRollover } from "./use-day-rollover";
+import { useViewHistory } from "./use-view-history";
 import { growthOf,syncGoalLinks,stackSourceId } from "@/lib/time-growth";
 import { activeStacks,routineGoals,toggleStack,withoutStacked,type StackRow } from "@/lib/habit-stack";
 import { deadlines as upcomingDeadlines } from "@/lib/backplan";
@@ -154,6 +156,13 @@ export default function RoutineFit({ user }: {user:{name:string;email:string}|nu
   const contentRef = useRef<HTMLElement>(null);
   useChapterScroll(contentRef, state ? `${demo ? "demo" : "account"}:${view}:${view==="today"?checkDate:""}` : "landing", { resetPage: true });
   const today = localDate();
+  useDayRollover(today,follow=>{setCheckDate(follow);setGrowthDate(follow);setPlanDate(follow);},!!modal||!!execution||!!todoDraft||!!flow);
+  useViewHistory(view,!!state,v=>{if(Object.hasOwn(titles,v))go(v as View);},()=>{
+    const dialog=[...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].at(-1);
+    if(dialog){dialog.dispatchEvent(new Event("cancel",{cancelable:true}));return true;}
+    if(mobile){setMobile(false);return true;}
+    return false;
+  });
   const savedDay = state?.days.find(d => d.date === today);
   const day = savedDay&&state?{...savedDay,routines:holdUnsafeRoutines(savedDay.routines,savedDay.checkin,state.answers.movementLimit)}:savedDay;
   const checkDay=checkDate===today?day:state?.days.find(d=>d.date===checkDate);

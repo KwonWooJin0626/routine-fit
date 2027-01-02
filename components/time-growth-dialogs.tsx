@@ -4,7 +4,7 @@ import { Check,Plus,Trash2 } from "lucide-react";
 import { initialCheckin,localDate,type AppState,type Routine } from "@/lib/model";
 import type { PetDocument } from "@/lib/pet-model";
 import { humanDocument } from "@/lib/activity-journal";
-import { emptyPlanner,plannerCategories,plannerTodoSchema,type Planner,type PlannerBlock } from "@/lib/planner-model";
+import { emptyPlanner,MAX_TODO_MINUTES,plannerCategories,plannerTodoSchema,type Planner,type PlannerBlock } from "@/lib/planner-model";
 import { upsertTodo } from "@/lib/planner-todos";
 import { addDate,weekday,weekdayNames } from "@/lib/planner";
 import { recordOccurrence } from "@/lib/planner-progress";
@@ -87,7 +87,7 @@ function DeadlineDialog({state,today,busy,deadlines,onFlow,onSavePlanner}:Props)
   const goals=activeGoals(growthOf(state),today),{error,run}=useSaving(),[v,set]=useState({title:"",due:"",time:"",hours:"",goalId:""});
   const submit=(e:FormEvent)=>{e.preventDefault();void run(async()=>{
     if(v.due<today)throw new Error("오늘이나 앞으로의 날짜를 골라주세요.");
-    const minutes=v.hours?Math.round(Number(v.hours)*60):undefined;if(minutes!==undefined&&(minutes<5||minutes>720))throw new Error("걸릴 시간은 5분부터 12시간까지 적을 수 있어요. 더 큰 일은 마일스톤으로 나눠 주세요.");
+    const minutes=v.hours?Math.round(Number(v.hours)*60):undefined;if(minutes!==undefined&&(minutes<5||minutes>MAX_TODO_MINUTES))throw new Error("걸릴 시간은 5분부터 100시간까지 적을 수 있어요. 더 큰 일은 마일스톤으로 나눠 주세요.");
     const todo=plannerTodoSchema.parse({id:crypto.randomUUID(),title:v.title,dueDate:v.due,dueTime:v.time||undefined,estimate:minutes,category:goals.find(g=>g.id===v.goalId)?.category??"task",goalId:v.goalId||undefined});
     await onSavePlanner(upsertTodo(state.planner??emptyPlanner(),todo),{message:"마감을 저장했어요."});onFlow({kind:"backplan",todoId:todo.id});
   });};
@@ -95,7 +95,7 @@ function DeadlineDialog({state,today,busy,deadlines,onFlow,onSavePlanner}:Props)
     {deadlines.length>0&&<section className="tg-section"><h3>다가오는 마감</h3><DeadlineList rows={deadlines}/></section>}
     <form id="tg-deadline" className="tg-form" onSubmit={submit}>{deadlines.length>0&&<h3>새로 적기</h3>}
       <Input label="무엇을 끝내야 하나요" required value={v.title} placeholder="예: 웹서비스 보고서" onChange={title=>set({...v,title:title.slice(0,60)})}/>
-      <div className="form-grid"><Input label="마감 날짜" required type="date" value={v.due} onChange={due=>set({...v,due})}/><Input label="마감 시각 (선택)" type="time" value={v.time} onChange={time=>set({...v,time})}/><Input label="걸릴 것 같은 시간" hint="시간 단위, 대충 적어도 괜찮아요." type="number" min={.1} max={12} value={v.hours} placeholder="예: 4" onChange={hours=>set({...v,hours})}/>
+      <div className="form-grid"><Input label="마감 날짜" required type="date" value={v.due} onChange={due=>set({...v,due})}/><Input label="마감 시각 (선택)" type="time" value={v.time} onChange={time=>set({...v,time})}/><Input label="걸릴 것 같은 시간" hint="시간 단위, 대충 적어도 괜찮아요." type="number" min={.1} max={MAX_TODO_MINUTES/60} value={v.hours} placeholder="예: 4" onChange={hours=>set({...v,hours})}/>
         {goals.length>0&&<Select label="분기 목표 (선택)" value={v.goalId} options={{"":"연결하지 않음",...Object.fromEntries(goals.map(g=>[g.id,g.title]))}} onChange={goalId=>set({...v,goalId})}/>}</div>
     </form></Dialog>;
 }
@@ -103,18 +103,18 @@ function DeadlineDialog({state,today,busy,deadlines,onFlow,onSavePlanner}:Props)
 function BackplanDialog({state,pet,today,minute,busy,onFlow,onSavePlanner,onPlan,todoId}:Props&{todoId:string}){
   const planner=state.planner??emptyPlanner(),todo=planner.todos?.find(t=>t.id===todoId),mine=useMemo(()=>personalFactor(state,pet),[state,pet]);
   const [hours,setHours]=useState(todo?.estimate?String(Math.round(todo.estimate/6)/10):""),[factor,setFactor]=useState(mine.value),{error,run}=useSaving();
-  const typed=Math.round(Number(hours)*60),unchanged=!!todo?.estimate&&hours===String(Math.round(todo.estimate/6)/10),estimate=unchanged?todo!.estimate:typed>=5&&typed<=720?typed:undefined;
+  const typed=Math.round(Number(hours)*60),unchanged=!!todo?.estimate&&hours===String(Math.round(todo.estimate/6)/10),estimate=unchanged?todo!.estimate:typed>=5&&typed<=MAX_TODO_MINUTES?typed:undefined;
   const plan=useMemo(()=>todo?backplan(state,{...todo,estimate},today,minute,factor,pet):null,[state,todo,estimate,today,minute,factor,pet]);
   if(!todo)return null;
   if(!todo.dueDate)return <Dialog title={todo.title} onClose={()=>onFlow(null)}><p>마감일을 먼저 정해 주세요. To-do의 세부 설정에서 고를 수 있어요.</p></Dialog>;
   const late=todo.dueDate<today,groups=[...new Set(plan?.sessions.map(s=>s.date))],base=()=>estimate!==todo.estimate?upsertTodo(planner,{...todo,estimate}):planner;
-  const save=()=>run(async()=>{await onSavePlanner(applyBackplan(base(),{...todo,estimate},plan!,()=>crypto.randomUUID()),{message:`${plan!.sessions.length}번에 나눠 계획에 넣었어요: ${todo.title}`});onFlow(null);});
+  const save=()=>run(async()=>{await onSavePlanner(applyBackplan(base(),{...todo,estimate},plan!,()=>crypto.randomUUID()),{message:`${plan!.sessions.length}번에 나눠 계획에 넣었어요: ${todo.title}${plan!.unplaced?`. ${timeLabel(plan!.unplaced)}은 아직 모자라요`:""}`});onFlow(null);});
   const clear=()=>run(async()=>{await onSavePlanner(clearBackplan(planner,plan!),{message:"나눠 담은 시간을 모두 뺐어요. 이미 기록한 시간은 그대로예요."});});
   return <Dialog title={todo.title} subtitle={`마감 ${shortDay(todo.dueDate)}${todo.dueTime?` ${todo.dueTime}`:""}, ${dday(todo.dueDate,today)}`} className="save-footer-dialog tg-dialog" onClose={()=>!busy&&onFlow(null)}
     footer={<Foot error={error}>{!!plan?.replaceable.length&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void clear()}>담은 시간 모두 빼기</button>}<button type="button" className="button secondary" disabled={busy} onClick={()=>onFlow(null)}>닫기</button><button type="button" className="button primary" disabled={busy||!plan?.sessions.length} onClick={()=>void save()}>{plan?.replaceable.length?"이대로 다시 담기":"계획에 넣기"}</button></Foot>}>
-    <div className="tg-form"><div className="form-grid"><Input label="전체에 걸릴 시간" hint="시간 단위로 적어요." type="number" min={.1} max={12} value={hours} placeholder="예: 4" onChange={setHours}/>
+    <div className="tg-form"><div className="form-grid"><Input label="전체에 걸릴 시간" hint="시간 단위로 적어요." type="number" min={.1} max={MAX_TODO_MINUTES/60} value={hours} placeholder="예: 4" onChange={setHours}/>
       <Input label="여유 배수" hint={mine.personal?`내 기록 ${mine.samples}개로 셈했어요.`:"기록이 5개 쌓이면 내 속도로 바꿔 드려요."} type="number" min={.8} max={3} value={factor} onChange={x=>{const n=Number(x);if(n>=.5&&n<=3)setFactor(n);}}/></div>
-      {late?<p className="tg-status is-short">마감이 지났어요. 날짜를 새로 정하면 다시 나눠 드려요.</p>:!estimate?<p className="desk-quiet">{typed>720?"12시간이 넘는 일은 마일스톤으로 나누고, 작은 일마다 마감을 정해 보세요.":"걸릴 시간을 대충이라도 적어 주세요."}</p>:plan&&<>
+      {late?<p className="tg-status is-short">마감이 지났어요. 날짜를 새로 정하면 다시 나눠 드려요.</p>:!estimate?<p className="desk-quiet">{typed>MAX_TODO_MINUTES?"100시간이 넘는 일은 마일스톤으로 나누고, 작은 일마다 마감을 정해 보세요.":"걸릴 시간을 대충이라도 적어 주세요."}</p>:plan&&<>
         <dl className="desk-facts"><div><dt>남은 일</dt><dd>{timeLabel(plan.needed)}{plan.done>0?`, 이미 ${timeLabel(plan.done)} 했어요`:""}{plan.scheduled>0?`, 직접 넣은 ${timeLabel(plan.scheduled)} 제외`:""}</dd></div><div><dt>끝낼 날</dt><dd>{shortDay(plan.finishBy)}{plan.finishBy<todo.dueDate?`, 마감 ${daysBetween(plan.finishBy,todo.dueDate)}일 전`:""}</dd></div><div><dt>늦어도 시작할 날</dt><dd>{plan.latestStart?shortDay(plan.latestStart):plan.needed?"지금 바로":"다 넣었어요"}</dd></div></dl>
         {plan.status!=="done"&&<p className={`tg-status is-${plan.status}`}><b>{planStatusLabel[plan.status]}</b>{plan.status==="short"?` 마감 전 빈 시간으로는 ${timeLabel(plan.unplaced||Math.max(0,plan.needed-plan.capacity))}이 모자라요. 범위를 줄이거나 마감을 옮기거나, 다른 일정을 비워 보세요.`:plan.status==="tight"?" 낼 수 있는 시간을 거의 다 써요. 오늘부터 시작하는 편이 좋아요.":` 낼 수 있는 시간의 ${Math.round(plan.load*100)}%만 쓰면 돼요.`}</p>}
         {groups.length>0&&<section className="tg-section"><h3>이렇게 나눠 담을게요</h3><ul className="tg-sessions">{groups.map(d=><li key={d}><b>{shortDay(d)}</b><span>{plan.sessions.filter(s=>s.date===d).map(s=><em key={s.start}>{s.start}–{s.end==="00:00"?"24:00":s.end}<small>{timeLabel(s.minutes)}</small></em>)}</span></li>)}</ul><p className="desk-quiet">빈 시간의 60%, 하루 2시간까지만 써요. 다른 일정은 옮기지 않아요.{plan.replaceable.length?" 전에 담아 둔 시간은 이 배치로 바뀌어요.":""}</p></section>}

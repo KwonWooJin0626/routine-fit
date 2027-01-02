@@ -9,6 +9,7 @@ import { bilateralUpperStatus,defaultUpperTarget,type UpperTarget } from "@/lib/
 import { supplementStatus,type SupplementProduct } from "@/lib/supplement-journal";
 import type { SupplementStore } from "./use-supplement-journal";
 import { Dialog } from "./forms";
+import { useDayRollover } from "./use-day-rollover";
 import { SupplementChecks,SupplementHistory,SupplementProductDialog } from "./supplement-workspace";
 import { SupplementIntakeRules,SupplementIntakeTable,SupplementUpperTarget } from "./supplement-intake-table";
 
@@ -39,6 +40,7 @@ function useNutritionHeight(ref:ReturnType<typeof useRef<HTMLDivElement|null>>){
 export function NutritionWorkspace({store,app,information,initialTab="overview"}:{store:SupplementStore;app:AppState;information:(date:string)=>ReactNode;initialTab?:Tab}){
  const root=useRef<HTMLDivElement>(null);useNutritionHeight(root);
  const [date,setDate]=useState(localDate),[mode,setMode]=useState<"plan"|"actual">("plan"),[tab,setTab]=useState<Tab>(initialTab),[mobile,setMobile]=useState<"list"|"chart">("list");
+ useDayRollover(localDate(),setDate);
  const [target,setTarget]=useState<UpperTarget>(defaultUpperTarget),[selectedProduct,setSelectedProduct]=useState<string|null>(null),[query,setQuery]=useState("");
  useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("routine-fit:nutrient-target:v1")??"null");if(saved&&["adult","15-18","19-29","30-49","50-64","65-74","75+"].includes(saved.age)&&["all","male","female"].includes(saved.sex)&&["general","pregnant","lactating"].includes(saved.stage))setTarget(saved);}catch{/* Browser preferences are optional. */}},[]);
  const changeTarget=(value:UpperTarget)=>{const next=value.stage==="general"?value:{...value,sex:"female" as const};setTarget(next);try{localStorage.setItem("routine-fit:nutrient-target:v1",JSON.stringify(next));}catch{/* Keep using the current selection if storage is unavailable. */}};

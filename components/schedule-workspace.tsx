@@ -1,6 +1,7 @@
 "use client";
 import type { RecommendationMemory } from "@/lib/recommendation-model";
 import { useVisibleMinute } from "./use-visible-minute";
+import { useDayRollover } from "./use-day-rollover";
 import { useEffect,useLayoutEffect,useRef,useState,type ReactNode } from "react";
 import { CalendarDays,ChevronLeft,ChevronRight,Plus,MapPin,Brain,Activity,Repeat2,Clock3,Trash2,Check,Link2,Palette,Redo2,Undo2,Folder,HelpCircle,X } from "lucide-react";
 import { type AppState,type Schedule,localDate,toMinutes,toTime } from "@/lib/model";
@@ -97,6 +98,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const [placement,setPlacement]=useState<{category:PlannerBlock["category"];template?:PlannerTemplate;todo?:PlannerTodo;ranges:PlacementRange[]}|null>(null);
   const [timeEditing,setTimeEditing]=useState(false),[timeHint,setTimeHint]=useState("");
   const [timeDraft,setTimeDraft]=useState<{edit:TimeEdit;block:PlannerBlock}|null>(null),[timeSaving,setTimeSaving]=useState(false);
+  useDayRollover(today,setSelected,dialogOpen||firstOpen||!!seed||!!placement||!!todoEditor||timeEditing);
   const timeSaveLock=useRef(false),historyLock=useRef(false);
   const compact=!fullTime&&!placement&&!timeEditing;
   const drag=useRef<{date:string;start:number}|null>(null),didDrag=useRef(false),scroller=useRef<HTMLDivElement>(null);
@@ -188,7 +190,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const visibleOverlaps=mode==="month"?[]:dates.flatMap(date=>calendarSegments(planner,date).filter(s=>s.occurrences.length>1).map(segment=>({date,segment})));
   const point=(e:React.PointerEvent<HTMLDivElement>)=>Math.max(0,Math.min(47,Math.floor((e.clientY-e.currentTarget.getBoundingClientRect().top)/24)));
   const placeTemplate=(id:string,date:string,slot:number)=>{const template=planner.templates.find(t=>t.id===id);if(!template)return;const start=slot*30;startNew({date,start:toTime(start),end:toTime(start+durationOf(template)),template});setDragTemplate(null);};
-  const placeTodo=(id:string,date:string,slot:number)=>{const todo=planner.todos?.find(t=>t.id===id);if(!todo)return;startNew({date,start:toTime(slot*30),end:toTime(slot*30+(todo.estimate??30)),todo,category:todo.category??"task"});todoPointer.current=null;};
+  const placeTodo=(id:string,date:string,slot:number)=>{const todo=planner.todos?.find(t=>t.id===id);if(!todo)return;startNew({date,start:toTime(slot*30),end:toTime(slot*30+(todo.estimate?todo.estimate>720?90:todo.estimate:30)),todo,category:todo.category??"task"});todoPointer.current=null;};
   const dropTodoAt=(id:string,x:number,y:number)=>{
     if(busy||compact||placement)return;
     const column=document.elementFromPoint(x,y)?.closest<HTMLElement>(".sp-day-column");
