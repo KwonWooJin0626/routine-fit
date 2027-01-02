@@ -7,6 +7,9 @@
 @import "./profile-menu.css";
 @import "./activities.css";
 
+/* 디자인 스킬 문서에 적힌 클래스 이름이 서비스 CSS에 섞이지 않게 제외 */
+@source not "../.claude";
+
 .import-page{max-width:800px;margin:0 auto;padding:40px 20px;min-height:100vh}
 .import-page>.panel{margin-top:22px}.import-page h1{font-size:28px;margin:14px 0}
 .import-page p,.import-page li{line-height:1.9}.import-page ol{padding-left:22px;margin:22px 0}
