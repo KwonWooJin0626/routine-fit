@@ -44,7 +44,8 @@ try{
     const open=async id=>{await page.locator(`[data-block-id="${id}"] .sp-event-open`).click();await page.getByRole("button",{name:"블록 제거",exact:true}).click();};
     const dialog=page.getByRole("dialog",{name:"‘영어 수업’ 블록 제거",exact:true}),library=dialog.getByRole("switch",{name:"보관함에서도 삭제하기"});
     const confirm=dialog.getByRole("button",{name:"제거",exact:true}),undo=page.getByRole("button",{name:"되돌리기",exact:true});
-    const undone=async()=>{await undo.click();await undo.waitFor({state:"detached"});assert.deepEqual(app.planner.blocks,fixture().planner.blocks);assert.equal(app.planner.templates.length,1);};
+    const enabled=async()=>{for(let n=0;n<40&&await undo.isDisabled();n++)await page.waitForTimeout(50);assert.ok(await undo.isEnabled());};
+    const undone=async()=>{await undo.click();await page.locator('.sp-history button[aria-label="되돌리기"]:disabled').waitFor();assert.deepEqual(app.planner.blocks,fixture().planner.blocks);assert.equal(app.planner.templates.length,1);};
 
     await open("class");await dialog.waitFor();
     assert.ok(await dialog.getByRole("radio",{name:/이 블록만 제거/}).isChecked());assert.equal(await library.count(),0,"library switch belongs to remove-all");
@@ -52,7 +53,7 @@ try{
     assert.ok(await page.getByLabel("블록 제목",{exact:true}).isVisible(),"cancel returns to the editor");
     await page.getByRole("button",{name:"블록 제거",exact:true}).click();
     failNext=true;await confirm.click();await dialog.getByRole("alert").waitFor();
-    await confirm.click();await undo.waitFor();
+    await confirm.click();await enabled();
     assert.ok(!planned("class",today)&&planned("class",nextWeek));
     const box=await undo.boundingBox();assert.ok(box.y>=0&&box.y+box.height<=viewport.height,"undo is on screen");
     await page.screenshot({path:`${out}/undo-${viewport.width}.png`});await undone();
@@ -60,11 +61,11 @@ try{
     await open("class");await dialog.getByRole("radio",{name:/같은 블록 모두 제거/}).check();
     assert.equal(await library.getAttribute("aria-checked"),"false");await library.click();
     await page.screenshot({path:`${out}/dialog-${viewport.width}.png`});
-    await confirm.click();await undo.waitFor();
+    await confirm.click();await enabled();
     assert.ok(planned("class",lastWeek)&&!planned("class",today)&&!planned("class",nextWeek));assert.equal(app.planner.templates.length,0);assert.equal(app.planner.records.length,1);
     await undone();
 
-    await open("solo");await undo.waitFor();
+    await open("solo");await enabled();
     assert.equal(await page.locator("dialog[open]").count(),0,"a single block is removed without a question");assert.ok(!planned("solo",today));await undone();
 
     await page.getByRole("button",{name:"꺼내쓰는 블록 · To-do",exact:true}).click();
@@ -72,7 +73,7 @@ try{
     await page.getByRole("button",{name:"영어 수업 상세 정보 펼치기",exact:true}).click();
     await page.getByRole("button",{name:"영어 수업 블록 제거",exact:true}).click();await dialog.waitFor();
     await page.screenshot({path:`${out}/library-${viewport.width}.png`});
-    await confirm.click();await undo.waitFor();assert.equal(app.planner.templates.length,0);assert.ok(planned("class",today));await undone();
+    await confirm.click();await enabled();assert.equal(app.planner.templates.length,0);assert.ok(planned("class",today));await undone();
     await context.close();
   }
   assert.deepEqual(errors,[]);

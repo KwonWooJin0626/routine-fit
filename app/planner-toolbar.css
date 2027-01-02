@@ -2,7 +2,13 @@
 .sp-workspace{container-name:planner-workspace;container-type:inline-size}
 .sp-calendar{container-name:planner;container-type:inline-size}
 .sp-workspace .sp-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;min-width:0}
-.sp-topbar .sp-main-view{grid-column:1;grid-row:1;width:max-content;margin:0}
+.sp-view-group{grid-column:1;grid-row:1;display:flex;align-items:center;gap:8px;min-width:0}
+.sp-topbar .sp-main-view{width:max-content;margin:0}
+.sp-history{display:flex;gap:2px;flex:none}
+.sp-history button{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:10px;background:transparent;color:#475569;cursor:pointer}
+.sp-history button:hover:not(:disabled){background:#eef1f5}
+.sp-history button:focus-visible{outline:2px solid #a44741;outline-offset:-2px}
+.sp-history button:disabled{color:#b6bfca;cursor:default}
 .sp-toolbar-modes{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
 .sp-topbar .sp-time-view{display:flex;align-items:center;flex:none;gap:0;padding:0;margin:0;min-width:0;flex-wrap:nowrap}
 .sp-topbar .sp-view-switch{flex-wrap:nowrap;width:max-content;max-width:none;margin:0}
@@ -21,10 +27,9 @@
 .rf-v2 .sp-calendar>.sp-scroll{height:var(--sp-visible-height,calc(100dvh - 240px));max-height:var(--sp-visible-height,calc(100dvh - 240px));min-height:120px}
 .rf-v2 .sp-calendar>.sp-scroll.compact{height:auto;max-height:var(--sp-visible-height,calc(100dvh - 240px));min-height:0}
 .sp-workspace .sp-grid-head>button{height:56px;padding:6px 0}.sp-workspace .sp-grid-head>button b{font-size:18px}.sp-workspace .sp-grid-head>button small{font-size:11px}
-.sp-workspace .sp-undo{padding:8px 12px;font-size:12px;line-height:1.6;gap:12px}
 @container planner-workspace (max-width:1050px){
  .sp-workspace .sp-topbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}
- .sp-topbar .sp-main-view{grid-column:1;grid-row:1}.sp-top-actions{grid-column:2;grid-row:1}
+ .sp-top-actions{grid-column:2;grid-row:1}
  .sp-toolbar-modes{grid-column:1/-1;grid-row:2;justify-content:flex-start}
 }
 @container planner (max-width:600px){
@@ -40,3 +45,10 @@
  .sp-workspace .sp-top-actions .button{width:42px;min-width:42px;min-height:42px;justify-content:center;padding:8px;gap:0}
  .sp-top-action-label{display:none}.sp-topbar .sp-top-actions{gap:4px}.sp-toolbar-modes{gap:8px;padding-bottom:2px}
 }
+@media(max-width:480px){
+ .rf-v2 .sp-workspace>.sp-topbar{gap:6px}.sp-view-group{gap:4px}.sp-history{gap:0}
+ .sp-topbar .sp-main-view button{min-width:40px;padding-inline:6px}
+ .sp-history button{width:36px}
+ .sp-workspace .sp-top-actions .button{width:38px;min-width:38px}
+}
+@media(max-width:380px){.sp-topbar .sp-view-group .sp-main-view button{min-width:36px;padding-inline:5px}.sp-history button{width:32px}}

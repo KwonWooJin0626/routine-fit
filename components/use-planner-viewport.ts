@@ -34,7 +34,7 @@ export function usePlannerViewport(scroll:RefObject<HTMLDivElement|null>,workspa
   const observer=new ResizeObserver(schedule);
   observer.observe(root);
   if(root.parentElement)observer.observe(root.parentElement);
-  root.querySelectorAll('.sp-topbar,.sp-toolbar,.sp-placement-panel,.sp-overlap-summary,.sp-calendar-foot,.sp-undo,.first-schedule-guide,.month-planner-header,.month-weekdays,.month-quick-actions').forEach(el=>observer.observe(el));
+  root.querySelectorAll('.sp-topbar,.sp-toolbar,.sp-placement-panel,.sp-overlap-summary,.sp-calendar-foot,.first-schedule-guide,.month-planner-header,.month-weekdays,.month-quick-actions').forEach(el=>observer.observe(el));
   window.addEventListener('resize',schedule);schedule();
   window.visualViewport?.addEventListener('resize',schedule);
   window.visualViewport?.addEventListener('scroll',schedule);
