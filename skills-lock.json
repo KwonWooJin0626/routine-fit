@@ -1,0 +1,45 @@
+{
+  "skills": {
+    "grill-me": {
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
+      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
+      "installMode": "copy",
+      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "grilling": {
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
+      "computedHash": "d5a97de4772ce8bd340be2870235fe94a0c97ec19cfb33f1d9459d59a9dbbd40",
+      "installMode": "copy",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "hooked-ux": {
+      "commit": "02440a93f3649a76f189986ff7eec0479261aaa3",
+      "computedHash": "53e0e6c4dcd93f3c1a7db2b461dacd843e4d6adb6e4d61a070331a28cdf655d5",
+      "installMode": "copy",
+      "skillPath": "hooked-ux/SKILL.md",
+      "source": "wondelai/skills",
+      "sourceType": "github"
+    },
+    "ux-heuristics": {
+      "commit": "02440a93f3649a76f189986ff7eec0479261aaa3",
+      "computedHash": "b03592a080d70c0a21daa64fb71eae0fbe2b1f3faf71fff43d3966b23b864a93",
+      "installMode": "copy",
+      "skillPath": "ux-heuristics/SKILL.md",
+      "source": "wondelai/skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "installMode": "copy",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
