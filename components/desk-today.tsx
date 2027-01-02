@@ -22,9 +22,16 @@ import { PetAnimator } from "./pet-animator";
 import { FeaturePanel } from "./feature-panel";
 import { useVisibleMinute } from "./use-visible-minute";
 import { useRoomyWindow } from "./use-desk-layout";
+import { DayCircle } from "./day-circle";
+import { DeadlineList,ReviewCard,StackList } from "./today-growth";
+import { useTimeGrowth } from "./time-growth-context";
+import { dday } from "@/lib/time-growth";
+import { activeStacks,stackRows,type StackRow } from "@/lib/habit-stack";
+import type { Deadline } from "@/lib/backplan";
 
-export type DeskPanel={kind:"event";id:string;date:string}|{kind:"todo";id:string}|{kind:"routine";id:string}|{kind:"energy"|"sleep"|"supplement"|"practice"};
+export type DeskPanel={kind:"event";id:string;date:string}|{kind:"todo";id:string}|{kind:"routine";id:string}|{kind:"energy"|"sleep"|"supplement"|"practice"|"deadlines"};
 type Props={
+  minute:number;deadlines:Deadline[];onHabit:(id:string)=>void;onHabitTime:(row:StackRow)=>void;
   app:AppState;date:string;day?:Day;records:PetExecution[];store:SupplementStore;pet:PetResult|null;busy:boolean;unavailable:boolean;checkReaction?:string;openCare:boolean;
   onDate:(date:string)=>void;onPlan:()=>void;onPet:()=>void;onGrowth:()=>void;onManage:()=>void;onCheckin:()=>void;onCustom:()=>void;onBasic:()=>void;onManual:()=>void;onChecked:()=>void;
   onEvent:(block:PlannerBlock,date:string,mark:PlannerMark)=>void;onRoutine:(id:string)=>void;onEnergy:(energy:number)=>void;
@@ -57,6 +64,7 @@ export function DeskToday(props:Props){
   const {app,date,day,records,store,pet,busy,unavailable,checkReaction,openCare,onDate,onPlan,onPet,onGrowth,onManage,onCheckin,onCustom,onBasic,onManual,onChecked,onEvent,onRoutine,onEnergy,onSavePlanner,onRecordTodo}=props;
   const now=useVisibleMinute(),roomy=useRoomyWindow(),today=localDate(),isToday=date===today,future=date>today,planner=app.planner??emptyPlanner();
   const [panel,setPanel]=useState<DeskPanel|null>(openCare?{kind:"sleep"}:null),[pastOpen,setPastOpen]=useState<boolean|null>(null);
+  const [circle,setCircle]=useState(false),tools=useTimeGrowth();
   const [title,setTitle]=useState(""),[error,setError]=useState(""),[editing,setEditing]=useState<PlannerTodo|null>(null);
   const trigger=useRef<HTMLElement|null>(null),heading=useRef<HTMLHeadingElement>(null),picker=useRef<HTMLInputElement>(null);
   const panelKey=panel?`${panel.kind}:${"id" in panel?panel.id:""}`:"";
@@ -74,9 +82,10 @@ export function DeskToday(props:Props){
   const waiting=todosForDate(planner,date).filter(t=>t.status!=="done"),late=(t:PlannerTodo)=>isToday&&!!t.dueDate&&t.dueDate<date;
   const openTodos=[...waiting.filter(late),...waiting.filter(t=>!late(t))],todos=[...openTodos,...completed.filter(t=>!openTodos.some(o=>o.id===t.id))];
   const totals=todoExecutionTotals(app.activityJournal?.records??pet?.document?.records??[],planner);
-  const routines=day?.routines??[],finished=(r:Routine)=>day?.statuses[r.id]==="done",activeRoutines=routines.filter(r=>!r.held||finished(r));
-  const total=agenda.events.length+todos.length+activeRoutines.length;
-  const done=agenda.events.filter(e=>e.status==="done").length+completed.length+routines.filter(finished).length;
+  const habits=stackRows(app,date,isToday?props.minute:future?null:1440,records),stacked=new Set(tools?activeStacks(tools.growth).map(s=>s.routineId):[]);
+  const routines=(day?.routines??[]).filter(r=>!stacked.has(r.id)||day?.statuses[r.id]==="done"),finished=(r:Routine)=>day?.statuses[r.id]==="done",activeRoutines=routines.filter(r=>!r.held||finished(r));
+  const total=agenda.events.length+todos.length+activeRoutines.length+habits.length;
+  const done=agenda.events.filter(e=>e.status==="done").length+completed.length+routines.filter(finished).length+habits.filter(h=>h.done).length;
 
   const energyRow=app.morningRecords?.find(r=>r.date===date),energy=energyRow?.energy??(day?.checkin.energyKnown&&day.checkin.reported?day.checkin.energy:null);
   const proposals=isToday&&energyRow?morningProposals(app,energyRow).length:0;
@@ -109,11 +118,12 @@ export function DeskToday(props:Props){
     }
     if(panel.kind==="todo"){
       const t=planner.todos?.find(t=>t.id===panel.id);if(!t)return null;const spent=totals.get(t.id);
-      return {title:t.title,body:<><dl className="desk-facts"><div><dt>상태</dt><dd>{t.status==="done"?"완료":"남아 있어요"}</dd></div>{t.dueDate&&<div><dt>기한</dt><dd>{t.dueDate}{late(t)?", 지났어요":""}</dd></div>}{t.location&&<div><dt>장소</dt><dd>{t.location}</dd></div>}{spent&&<div><dt>쓴 시간</dt><dd>{timeLabel(spent.minutes)}, {spent.count}번</dd></div>}</dl>{t.notes&&<p>{t.notes}</p>}
-        <div className="desk-actions"><button type="button" className="button primary" disabled={busy||future} onClick={()=>onRecordTodo(t,date)}>쓴 시간 기록하기</button><button type="button" className="button secondary" disabled={busy} onClick={()=>setEditing(t)}>내용 고치기</button></div></>};
+      return {title:t.title,body:<><dl className="desk-facts"><div><dt>상태</dt><dd>{t.status==="done"?"완료":"남아 있어요"}</dd></div>{t.dueDate&&<div><dt>기한</dt><dd>{t.dueDate}{t.dueTime?` ${t.dueTime}`:""}, {dday(t.dueDate,today)}</dd></div>}{tools?.growth.goals.some(g=>g.id===t.goalId)&&<div><dt>분기 목표</dt><dd>{tools.growth.goals.find(g=>g.id===t.goalId)!.title}</dd></div>}{t.location&&<div><dt>장소</dt><dd>{t.location}</dd></div>}{spent&&<div><dt>쓴 시간</dt><dd>{timeLabel(spent.minutes)}, {spent.count}번</dd></div>}</dl>{t.notes&&<p>{t.notes}</p>}
+        <div className="desk-actions"><button type="button" className="button primary" disabled={busy||future} onClick={()=>onRecordTodo(t,date)}>쓴 시간 기록하기</button>{tools&&t.dueDate&&t.status!=="done"&&<button type="button" className="button secondary" disabled={busy} onClick={()=>tools.open({kind:"backplan",todoId:t.id})}>마감 전까지 나눠 담기</button>}<button type="button" className="button secondary" disabled={busy} onClick={()=>setEditing(t)}>내용 고치기</button></div></>};
     }
     if(panel.kind==="routine"){const r=routines.find(r=>r.id===panel.id);return r?{title:r.title,body:<div className="desk-routine-detail"><p>{r.detail}</p>{props.routineDetail(r)}</div>}:null;}
     if(panel.kind==="energy")return {title:"일어났을 때 컨디션",body:<><p>가장 가까운 느낌을 누르면 바로 저장하고, 작은 실천의 양을 맞춰요.</p><div className="desk-choices" role="group" aria-label="컨디션">{[5,4,3,2,1].map(n=><button type="button" key={n} aria-pressed={energy===n} disabled={busy} onClick={()=>onEnergy(n)}>{energyLabels[n]}</button>)}</div><button type="button" className="desk-link" disabled={busy} onClick={onCheckin}>수면과 분량까지 자세히 적기</button>{energyRow&&props.morning}</>};
+    if(panel.kind==="deadlines")return {title:"다가오는 마감",body:<><DeadlineList rows={props.deadlines}/><button type="button" className="button secondary" onClick={()=>tools?.open({kind:"deadline"})}>마감 있는 일 추가</button></>};
     if(panel.kind==="sleep")return {title:"어젯밤 수면",body:<div className="desk-embed">{props.sleep}</div>};
     if(panel.kind==="supplement")return {title:"영양제",body:<div className="desk-embed"><SupplementChecks store={store} app={app} date={date} compact onManage={onManage}/>{nutrition&&<p><b>{nutrition.title}</b><br/>{nutrition.reason}</p>}</div>};
     return {title:"작은 실천 고르기",body:<div className="desk-embed"><button type="button" className="button secondary" disabled={busy} onClick={onCustom}>직접 적어서 추가하기</button>{props.practice}</div>};
@@ -134,8 +144,8 @@ export function DeskToday(props:Props){
     </header>
     <div className="desk-sheet">
       <section className="desk-column desk-agenda" aria-labelledby="desk-agenda-title">
-        <div className="desk-column-head"><h2 id="desk-agenda-title">일정</h2><button type="button" className="desk-link" onClick={onPlan}>일정 추가</button></div>
-        {!agenda.events.length?<div className="desk-empty"><h3>{isToday?"오늘 정해진 일이 있나요?":"이날은 비어 있어요"}</h3><p>수업이나 약속처럼 시간이 정해진 일 하나만 적어 보세요. 나머지는 비워 두어도 괜찮아요.</p><button type="button" className="button primary" onClick={onPlan}>일정 등록하기</button></div>
+        <div className="desk-column-head"><span className="desk-pair tg-agenda-title"><h2 id="desk-agenda-title">일정</h2><span className="tg-switch" role="group" aria-label="일정 보기 방식"><button type="button" aria-pressed={!circle} onClick={()=>setCircle(false)}>목록</button><button type="button" aria-pressed={circle} onClick={()=>setCircle(true)}>하루 원</button></span></span><button type="button" className="desk-link" onClick={onPlan}>일정 추가</button></div>
+        {circle?<DayCircle state={app} date={date} minute={minute} pet={doc} onEvent={(id,d)=>open({kind:"event",id,date:d})} onEmpty={onPlan}/>:!agenda.events.length?<div className="desk-empty"><h3>{isToday?"오늘 정해진 일이 있나요?":"이날은 비어 있어요"}</h3><p>수업이나 약속처럼 시간이 정해진 일 하나만 적어 보세요. 나머지는 비워 두어도 괜찮아요.</p><button type="button" className="button primary" onClick={onPlan}>일정 등록하기</button></div>
         :<RowList key={date} label="일정 목록" rows={agenda.events.length}>
           {agenda.past.length>0&&!pastShown&&<button type="button" className="desk-fold" aria-expanded={false} onClick={()=>setPastOpen(true)}><span>{recordedPast===agenda.past.length?`지난 일정 ${agenda.past.length}개를 모두 기록했어요`:recordedPast?`지난 일정 ${agenda.past.length}개 중 ${agenda.past.length-recordedPast}개를 아직 기록하지 않았어요`:`지난 일정 ${agenda.past.length}개를 아직 기록하지 않았어요`}</span><b>보기</b></button>}
           {pastShown&&agenda.past.map(e=>eventRow(e,true))}
@@ -151,13 +161,15 @@ export function DeskToday(props:Props){
       </section>
 
       <section className="desk-column desk-tasks" aria-labelledby="desk-tasks-title">
-        <div className="desk-column-head"><h2 id="desk-tasks-title">할 일</h2>{todos.length>0&&<span>{todos.length}개 중 {completed.length}개 완료</span>}</div>
+        <div className="desk-column-head"><h2 id="desk-tasks-title">할 일</h2>{isToday&&!roomy&&tools?<span className="desk-pair"><ReviewCard state={app} minute={props.minute} compact/><button type="button" className="desk-link tg-due" onClick={()=>props.deadlines.length?open({kind:"deadlines"}):tools.open({kind:"deadline"})}>{props.deadlines.length?`마감 ${dday(props.deadlines[0].due,today)}`:"마감 추가"}</button></span>:todos.length>0&&<span>{todos.length}개 중 {completed.length}개 완료</span>}</div>
         {isToday?<form className="desk-add" onSubmit={e=>void addTodo(e)}><input aria-label="할 일 제목" maxLength={60} placeholder="할 일 적기" value={title} onChange={e=>setTitle(e.target.value)}/><button className="button secondary" disabled={busy||!title.trim()}>추가</button></form>:<p className="desk-quiet">할 일은 끝낸 날에 체크해요. 이 날짜에는 적어 둔 내용만 보여요.</p>}
         {error&&<p className="form-error" role="alert">{error}</p>}
-        {todos.length>0&&<RowList label="할 일 목록" rows={todos.length}>{todos.map(t=><div className={`desk-row ${t.status==="done"?"is-done":""}`} data-row key={t.id}><input type="checkbox" aria-label={`${t.title} 완료`} checked={t.status==="done"} disabled={busy||!isToday} onChange={()=>void toggle(t)}/><button type="button" className="desk-row-main" onClick={()=>open({kind:"todo",id:t.id})}><span>{t.title}</span>{late(t)?<small className="is-late">기한 지남</small>:t.important&&t.status!=="done"?<small>중요</small>:t.dueDate===date&&t.status!=="done"?<small>{isToday?"오늘까지":"이날까지"}</small>:null}</button></div>)}</RowList>}
-        <div className="desk-column-head is-second"><h2>작은 실천</h2>{isToday&&<span className="desk-pair"><button type="button" className="desk-link" disabled={busy} onClick={onCheckin}>분량 조절</button><button type="button" className="desk-link" onClick={()=>open({kind:"practice"})}>더 고르기</button></span>}</div>
+        {todos.length>0&&<RowList label="할 일 목록" rows={todos.length}>{todos.map(t=><div className={`desk-row ${t.status==="done"?"is-done":""}`} data-row key={t.id}><input type="checkbox" aria-label={`${t.title} 완료`} checked={t.status==="done"} disabled={busy||!isToday} onChange={()=>void toggle(t)}/><button type="button" className="desk-row-main" onClick={()=>open({kind:"todo",id:t.id})}><span>{t.title}</span>{late(t)?<small className="is-late">기한 지남</small>:t.dueDate===date&&t.status!=="done"?<small>{isToday?"오늘까지":"이날까지"}</small>:t.dueDate&&t.status!=="done"?<small>{dday(t.dueDate,today)}</small>:t.important&&t.status!=="done"?<small>중요</small>:null}</button></div>)}</RowList>}
+        {isToday&&roomy&&tools&&<button type="button" className="desk-fold tg-due" onClick={()=>props.deadlines.length?open({kind:"deadlines"}):tools.open({kind:"deadline"})}><span>{props.deadlines.length?<>다가오는 마감 {props.deadlines.length}개, {props.deadlines[0].title} <b>{dday(props.deadlines[0].due,today)}</b></>:"마감 있는 일을 거꾸로 나눠 담기"}</span><b>{props.deadlines.length?"보기":"추가"}</b></button>}
+        {isToday&&roomy&&<ReviewCard state={app} minute={props.minute}/>}
+        <div className="desk-column-head is-second"><h2>작은 실천</h2>{isToday&&<span className="desk-pair">{tools&&<button type="button" className="desk-link" onClick={()=>tools.open({kind:tools.growth.stacks.some(s=>!s.endedAt)?"stacks":"stack"})}>습관 잇기</button>}<button type="button" className="desk-link" disabled={busy} onClick={onCheckin}>분량 조절</button><button type="button" className="desk-link" onClick={()=>open({kind:"practice"})}>더 고르기</button></span>}</div>
         {proposals>0&&<button type="button" className="desk-suggestion" onClick={()=>open({kind:"energy"})}><span>오늘 컨디션에 맞춘 제안이 {proposals}개 있어요</span><b>보기</b></button>}
-        {routines.length?<RowList label="작은 실천 목록" rows={routines.length}>{[...routines.filter(r=>!finished(r)),...routines.filter(finished)].map((r,i)=><div className={`desk-row ${finished(r)?"is-done":""}`} data-row key={r.id}>{!finished(r)&&props.routineTracker(r,i)}<input type="checkbox" aria-label={`${r.title} 완료`} checked={finished(r)} disabled={busy||future||(!!r.held&&!finished(r))} onChange={()=>onRoutine(r.id)}/><button type="button" className="desk-row-main" onClick={()=>open({kind:"routine",id:r.id})}><span>{r.title}</span><small>{r.held?"오늘은 쉬어요":day?.statuses[r.id]==="partial"?"조금 했어요":day?.statuses[r.id]==="skipped"?"못 했어요":r.minutes>0?`${r.minutes}분`:""}</small></button></div>)}</RowList>
+        {routines.length||habits.length?<RowList label="작은 실천 목록" rows={routines.length+habits.length}>{habits.length>0&&<StackList rows={habits} busy={busy} canCheck={!future} onToggle={props.onHabit} onTime={props.onHabitTime}/>}{[...routines.filter(r=>!finished(r)),...routines.filter(finished)].map((r,i)=><div className={`desk-row ${finished(r)?"is-done":""}`} data-row key={r.id}>{!finished(r)&&props.routineTracker(r,i)}<input type="checkbox" aria-label={`${r.title} 완료`} checked={finished(r)} disabled={busy||future||(!!r.held&&!finished(r))} onChange={()=>onRoutine(r.id)}/><button type="button" className="desk-row-main" onClick={()=>open({kind:"routine",id:r.id})}><span>{r.title}</span><small>{r.held?"오늘은 쉬어요":day?.statuses[r.id]==="partial"?"조금 했어요":day?.statuses[r.id]==="skipped"?"못 했어요":r.minutes>0?`${r.minutes}분`:""}</small></button></div>)}{!routines.length&&isToday&&<button type="button" className="desk-link" disabled={busy} onClick={onBasic}>추천받기</button>}</RowList>
         :<div className="desk-empty is-small"><p>{isToday?"짧게 해 볼 만한 일을 골라 드려요.":"이날 담아 둔 작은 실천이 없어요."}</p>{isToday&&<button type="button" className="button secondary" disabled={busy} onClick={onBasic}>추천받기</button>}</div>}
       </section>
 

@@ -142,7 +142,7 @@ export function Onboarding({ initial, draft, onDraft, busy, error, onComplete, o
       </>}
       {step === 5 && <>
         <div className="form-span review-summary"><div className="avatar large">{a.name.slice(0,1)}</div><h3>{a.name}님의 첫 루틴을 준비했어요</h3><p>{goalLabels[a.goal]}을 목표로, 하루 {a.available}분 안에서 시작해요.</p><div className="review-stats"><span>수면 <b>{a.sleepHours}시간</b></span><span>운동 <b>주 {a.exerciseDays}일</b></span><span>문진 <b>6단계 완료</b></span></div></div>
-        <div className="form-span consent-box"><h4>건강정보 수집·이용 동의</h4><p>생활패턴·안전 응답·선택적 InBody 수치를 맞춤 루틴과 영양정보 제공 목적으로 저장합니다. 최근 90일 계획과 최대 30건의 체성분 기록을 보관하며, 설정에서 조회·내보내기·삭제할 수 있어요. InBody 이미지는 별도 인식 동의 시에만 OCR 제공자에게 전송하고 서비스 저장소에는 보관하지 않습니다.</p><p>설문은 임상 검사가 아니며 질병·영양소 결핍을 확정하지 않습니다. 예시 체험에서는 입력 내용을 서버에 저장하지 않습니다.</p><label className="check-choice"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} required />위 건강정보 처리와 서비스 범위를 확인하고 동의합니다.</label></div>
+        <div className="form-span consent-box"><h4>건강정보 수집·이용 동의</h4><p>생활패턴·안전 응답·선택적 InBody 수치를 맞춤 루틴과 영양정보 제공 목적으로 저장합니다. 최근 90일의 하루 계획과 최대 30건의 체성분 기록, 직접 정한 분기 목표·습관·주간 리뷰와 지난 분기 결과를 보관하며, 설정에서 조회·내보내기·삭제할 수 있어요. InBody 이미지는 별도 인식 동의 시에만 OCR 제공자에게 전송하고 서비스 저장소에는 보관하지 않습니다.</p><p>설문은 임상 검사가 아니며 질병·영양소 결핍을 확정하지 않습니다. 예시 체험에서는 입력 내용을 서버에 저장하지 않습니다.</p><label className="check-choice"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} required />위 건강정보 처리와 서비스 범위를 확인하고 동의합니다.</label></div>
       </>}
     </div>
     {(localError || error) && <p className="form-error" role="alert">{localError || error}</p>}

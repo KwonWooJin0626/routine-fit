@@ -7,6 +7,8 @@ import { defaultAnswers,defaultSchedule,initialCheckin,stateSchema,type AppState
 import { buildDay } from "../lib/engine";
 import { buildPlannedDay } from "../lib/planner";
 import { growthAnalysis } from "../lib/growth-analysis";
+import { emptyTimeGrowth } from "../lib/time-growth-model";
+import { TimeGrowthProvider } from "../components/time-growth-context";
 import { analyze } from "../lib/lifestyle-analysis";
 import { rankIngredients,supplementHolds } from "../lib/nutrition";
 import { emptyNutritionProfile } from "../lib/nutrition-profile";
@@ -79,7 +81,7 @@ test("계획 등록 여부와 실행 기록을 구분하고 일부 작성한 주
   const s=state();assert.equal(growthAnalysis(s,date).unlocked,false);
   s.planner={setupComplete:true,templates:[],blocks:[{id:"one",title:"수업",category:"study",location:"",task:"",start:"09:00",end:"10:00",mental:3,physical:1,shade:1,kind:"once",date,weekdays:[],excludedDates:[]}]};
   const result=growthAnalysis(s,date);assert.equal(result.coveredDays,1);assert.equal(result.plannedMinutes,60);assert.equal(result.done,0);assert.equal(result.routineDays.length,0);
-  const html=renderToStaticMarkup(<GrowthAnalysis date="2026-11-09" onDate={()=>{}} state={s} onPlan={()=>{}} onRefine={()=>{}}/>);assert.ok(html.includes("선택한 주의 요약"));assert.match(html,/aria-haspopup="dialog"/);
+  const html=renderToStaticMarkup(<TimeGrowthProvider value={{growth:emptyTimeGrowth(),today:date,deadlines:[],open:()=>{}}}><GrowthAnalysis date="2026-11-09" onDate={()=>{}} state={s} onPlan={()=>{}} onRefine={()=>{}}/></TimeGrowthProvider>);assert.ok(html.includes("이번 주 돌아보기"));assert.ok(html.includes(">분기</button>"));assert.match(html,/aria-haspopup="dialog"/);
 });
 test("자체 작성 글귀는 같은 날짜·시점에 안정적이고 기존 계정 형식도 읽을 수 있다",()=>{
   assert.equal(wordForDate(date,"morning"),wordForDate(date,"morning"));assert.notEqual(wordForDate(date,"morning"),wordForDate(date,"evening"));

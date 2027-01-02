@@ -2,7 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { userStates,recommendationProfiles } from "@/db/schema";
-import { stateSchema,type AppState,type Day } from "./model";
+import { localDate,stateSchema,type AppState,type Day } from "./model";
 import { applyRecommendationRequest,compactRecommendationDocument,recommendationMemory,syncRecommendationState } from "./recommendation-learning";
 import { emptyRecommendationDocument,emptyRecommendationMemory,RecommendationError,type RecommendationAudit,type RecommendationDocument,type RecommendationIntent,type RecommendationOptions,type RecommendationRequest } from "./recommendation-model";
 import type { PetTransaction } from "./pet-repository";
@@ -10,6 +10,7 @@ import { routineShadowModel } from "./recommendation-shadow";
 import { buildRoutineEvidence } from "./routine-evidence";
 import type { Checkin,Schedule } from "./model";
 import type { Planner } from "./planner-model";
+import { routineGoals,withoutStacked } from "./habit-stack";
 
 async function read(tx:PetTransaction,userId:string){const [row]=await tx.select().from(recommendationProfiles).where(eq(recommendationProfiles.userId,userId));return {row,document:row?JSON.parse(row.payload) as RecommendationDocument:emptyRecommendationDocument()};}
 async function write(tx:PetTransaction,userId:string,document:RecommendationDocument,revision:number,now:Date){const value={userId,payload:JSON.stringify(document),revision,updatedAt:now.toISOString()};await tx.insert(recommendationProfiles).values(value).onConflictDoUpdate({target:recommendationProfiles.userId,set:value});}
@@ -39,7 +40,7 @@ export const recommendationRepository={
     const app=stateSchema.parse(JSON.parse(user.payload));
     syncRecommendationState(doc,null,app,undefined,now);
     const evidence=buildRoutineEvidence({...app,...(draft?{planner:draft.planner,schedule:draft.schedule}:{})},undefined,now,draft?.checkin);
-    let batch:RecommendationAudit|undefined;const day=build({memory:recommendationMemory(doc,row?.revision??0,now),evidence,learning:{batchId:`rec-${crypto.randomUUID()}`,generatedAt:now.toISOString(),interests:app.media?.interests??[]},shadowModel:routineShadowModel,onBatch:b=>{batch=b;}});
+    let batch:RecommendationAudit|undefined;const day=build({memory:withoutStacked(recommendationMemory(doc,row?.revision??0,now),app),goals:routineGoals(app,localDate(now)),evidence,learning:{batchId:`rec-${crypto.randomUUID()}`,generatedAt:now.toISOString(),interests:app.media?.interests??[]},shadowModel:routineShadowModel,onBatch:b=>{batch=b;}});
     if(batch){doc.batches=[...doc.batches.filter(b=>b.meta.batchId!==batch!.meta.batchId),batch].slice(-180);await write(tx,userId,doc,(row?.revision??0)+1,now);}return day;
   });},
 };
