@@ -61,7 +61,7 @@ export function DataImport({ email }: { email: string }) {
   }
 
   return <main className="import-page"><a className="text-link" href="/">← ROUTINE FIT 홈으로</a>
-    <section className="panel"><span className="eyebrow">CONTINUE YOUR ROUTINE</span><h1>기존 기록 이어가기</h1>
+    <section className="panel"><h1>기존 기록 이어가기</h1>
       <p>현재 로그인 계정: <strong>{email || "로그인된 계정"}</strong></p>
       <ol><li>기존 사이트에서 설정 → 건강정보 관리 → 내 데이터 내려받기를 선택하세요.</li><li>내려받은 JSON 파일을 아래에서 선택하세요.</li><li>내용과 현재 계정을 확인하고 가져오기를 눌러주세요.</li></ol>
       <p className="note"><ShieldCheck size={16} /> 파일을 선택하는 것만으로 서버에 전송되지 않습니다. 확인 후 가져오기를 누르면 현재 계정에 저장해요. 기존 사이트의 기록은 삭제하지 않습니다.</p>

@@ -49,7 +49,7 @@
  .rf-v2 .space-bottom-nav button{min-height:52px;font-size:12px;letter-spacing:-.6px;gap:4px}
  .rf-v2 .toast{bottom:calc(76px + env(safe-area-inset-bottom));width:max-content;font-size:13px}
 }
-@media(max-width:350px){.rf-v2 .space-bottom-nav button{font-size:11px}.rf-v2 .gw-date input{width:106px;padding-inline:4px}}
+@media(max-width:350px){.rf-v2 .space-bottom-nav button{font-size:12px}.rf-v2 .gw-date input{width:106px;padding-inline:4px}}
 
 @media(forced-colors:active){
  :is(.desk-row,.tg-stack,.home-todo)>input[type=checkbox]{appearance:auto}
@@ -60,3 +60,4 @@
  :is(.button,.icon-button,.sp-history button,.space-bottom-nav button):active:not(:disabled){transform:none}
  :is(.desk-row,.tg-stack,.home-todo)>input[type=checkbox]::before,:is(.desk-row,.tg-stack,.home-todo)>input[type=checkbox]::after{transition:none}
 }
+@media(max-width:360px){.rf-v2 .space-bottom-nav{display:flex;padding-inline:4px}.rf-v2 .space-bottom-nav button{flex:1 1 auto;padding-inline:0;letter-spacing:-.8px}}
