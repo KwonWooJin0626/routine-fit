@@ -3,6 +3,8 @@ import { effectTypes } from "./pet-model";
 
 export const plannerCategories={study:"학업·수업",work:"일·과외·알바",task:"과제",meal:"식사",growth:"자기 개발",exercise:"운동",social:"약속",rest:"휴식",commute:"이동·통학"} as const;
 export const plannerColors={study:215,work:4,task:270,meal:35,growth:164,exercise:187,social:326,rest:225,commute:40} as const;
+/** A hundred hours: months of work, still small enough to spread out and read. */
+export const MAX_TODO_MINUTES=6000;
 const categoryHue=z.number().int().min(0).max(359).optional();
 export const plannerCategoryColorsSchema=z.object({study:categoryHue,work:categoryHue,task:categoryHue,meal:categoryHue,growth:categoryHue,exercise:categoryHue,social:categoryHue,rest:categoryHue,commute:categoryHue}).strict();
 export const plannerDateSchema=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(`${v}T12:00:00Z`);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;},"올바른 날짜를 선택해주세요.");
@@ -20,7 +22,7 @@ export const occurrenceRecordSchema=z.object({blockId:z.string().min(1).max(50),
 export const plannerTodoSchema=z.object({
   id:z.string().min(1).max(50),title:z.string().trim().min(1,"To-do 제목을 입력해주세요.").max(60),
   status:z.enum(["open","done"]).default("open"),category:z.enum(["study","work","task","meal","growth","exercise","social","rest","commute"]).optional(),
-  dueDate:plannerDateSchema.optional(),dueTime:time.optional(),goalId:z.string().min(1).max(50).optional(),milestoneId:z.string().min(1).max(50).optional(),todayDate:plannerDateSchema.optional(),estimate:z.number().int().min(5).max(720).optional(),
+  dueDate:plannerDateSchema.optional(),dueTime:time.optional(),goalId:z.string().min(1).max(50).optional(),milestoneId:z.string().min(1).max(50).optional(),todayDate:plannerDateSchema.optional(),estimate:z.number().int().min(5).max(MAX_TODO_MINUTES).optional(),
   period:z.object({start:plannerDateSchema,end:plannerDateSchema}).refine(v=>v.start<=v.end,"마지막 날은 시작일과 같거나 이후여야 해요.").optional(),
   mental:z.number().int().min(1).max(5).optional(),physical:z.number().int().min(1).max(5).optional(),
   important:z.boolean().optional(),

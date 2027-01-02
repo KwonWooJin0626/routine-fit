@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { defaultAnswers,defaultSchedule,initialCheckin,stateSchema,type AppState } from "../lib/model";
+import { toMinutes } from "../lib/model";
+import { timeLabel } from "../lib/lifestyle-charts";
+import { historyView,VIEW_KEY,viewUrl } from "../lib/view-history";
+import { deadlineNote } from "../components/today-growth";
 import { emptyBasicProfile } from "../lib/basic-profile";
-import { emptyPlanner,plannerBlockSchema,plannerTodoSchema,type Planner } from "../lib/planner-model";
+import { emptyPlanner,MAX_TODO_MINUTES,plannerBlockSchema,plannerTodoSchema,type Planner } from "../lib/planner-model";
 import { emptyTimeGrowth,quarterGoalSchema,type QuarterGoal } from "../lib/time-growth-model";
 import { closeQuarter,dday,moveQuarter,practiceDays,quarterOf,quarterRange,quarterView,recordMetric,removeGoal,saveGoal,syncGoalLinks,unlinkGoal } from "../lib/time-growth";
 import { applyBackplan,backplan,clearBackplan,deadlinePressure,deadlines,finishTarget,personalFactor } from "../lib/backplan";
@@ -10,7 +14,7 @@ import { anchorOptions,endStack,routineGoals,saveStack,stackRows,stackStats,stac
 import { closeWeek,reviewPeriod,reviewSummary } from "../lib/weekly-review";
 import { protectsActivityJournal,withStoredFacts } from "../lib/activity-journal";
 import { createStateHandlers } from "../lib/state-api";
-import { buildPlannedDay } from "../lib/planner";
+import { addDate,buildPlannedDay,durationOf } from "../lib/planner";
 import { emptyRecommendationMemory } from "../lib/recommendation-model";
 import { routineFamily } from "../lib/recommendation-ranker";
 import type { PetExecution,PetSource } from "../lib/pet-model";
@@ -85,6 +89,24 @@ test("역산은 이미 한 시간과 직접 넣은 일정을 빼고, 시간이 �
   const big=todo("big",{dueDate:today,dueTime:"12:00",estimate:600}),tight=app({planner:{...emptyPlanner(),todos:[big]}}),short=backplan(tight,big,today,9*60,1)!;
   assert.equal(short.status,"short");assert.ok(short.unplaced>0);assert.ok(short.sessions.every(s=>s.end<="12:00"));assert.equal(deadlinePressure(deadlines(tight,today,9*60)),true);
   assert.equal(backplan(tight,{...big,estimate:undefined},today,540,1),null);
+});
+test("일부만 담은 마감은 담은 시간과 모자란 시간을 함께 알리고 12시간이 넘어도 나눈다",()=>{
+  const t=todo("t",{dueDate:addDate(today,1),estimate:720}),planner:Planner={...emptyPlanner(),todos:[t]},plan=backplan(app({planner}),t,today,19*60,1.2)!;
+  assert.ok(plan.unplaced>0);assert.equal(plan.placed,0);let n=0;
+  const put=(p:Planner,m=19*60)=>deadlines(app({planner:p}),today,m)[0],placed=applyBackplan(planner,t,plan,()=>`s${n++}`),row=put(placed),sum=plan.sessions.reduce((k,s)=>k+s.minutes,0);
+  assert.equal(row.ready,false);assert.equal(row.plan!.placed,sum);assert.equal(row.plan!.missing,plan.needed-sum);assert.equal(deadlineNote(row),`${timeLabel(sum)} 담음, ${timeLabel(plan.needed-sum)} 부족`);assert.equal(deadlinePressure([row]),true);
+  // A session under way, or checked off without its time, is still placed.
+  const first=placed.blocks.find(b=>b.date===today)!,during=toMinutes(first.start)+5;assert.equal(put(placed,during).plan!.placed,sum);
+  const checked:Planner={...placed,records:[{blockId:first.id,date:today,status:"done",title:"t",start:first.start,end:first.end,recordedAt:`${today}T12:00:00.000Z`}]};assert.equal(put(checked,23*60+50).plan!.placed>=durationOf(first),true);
+  // Everything but the cushion fits: nothing is called missing.
+  const small=todo("t",{dueDate:today,estimate:60}),fits:Planner={...emptyPlanner(),todos:[small],blocks:[block("b",{todoId:"t",planOrigin:"backplan",date:today,start:"20:00",end:"21:00"})]};assert.equal(put(fits).ready,true);assert.equal(deadlineNote(put(fits)),"계획에 나눠 담았어요");
+  const big=todo("t",{dueDate:addDate(today,60),estimate:2400}),large=backplan(app({planner:{...emptyPlanner(),todos:[big]}}),big,today,540,1.2)!;
+  assert.equal(large.needed,2880);assert.equal(large.unplaced,0);assert.ok(large.sessions.every(s=>s.minutes<=90));
+  assert.equal(plannerTodoSchema.safeParse({...big,estimate:MAX_TODO_MINUTES}).success,true);assert.equal(plannerTodoSchema.safeParse({...big,estimate:MAX_TODO_MINUTES+5}).success,false);
+});
+test("메뉴 주소는 view만 바꾸고 다른 값은 지킨다",()=>{
+  assert.equal(viewUrl("https://a.test/?start=1","planner"),"/?start=1&view=planner");assert.equal(viewUrl("https://a.test/?view=dog#x","today"),"/#x");
+  assert.equal(historyView({[VIEW_KEY]:"dog"}),"dog");assert.equal(historyView(null),undefined);assert.equal(historyView({[VIEW_KEY]:3}),undefined);
 });
 test("놓친 배치는 지난 것만 세고 여유 배수는 기록 다섯 개부터 내 기록으로 바꾼다",()=>{
   const t=todo("t",{dueDate:"2027-02-20",estimate:60}),planner:Planner={...emptyPlanner(),blocks:[block("old",{todoId:"t",planOrigin:"backplan",date:"2027-02-09"})],todos:[t]};

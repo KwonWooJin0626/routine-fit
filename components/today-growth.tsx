@@ -2,6 +2,7 @@
 import { Link2 } from "lucide-react";
 import type { AppState } from "@/lib/model";
 import { dday } from "@/lib/time-growth";
+import { timeLabel } from "@/lib/lifestyle-charts";
 import { planStatusLabel,type Deadline } from "@/lib/backplan";
 import type { StackRow } from "@/lib/habit-stack";
 import { reviewPeriod } from "@/lib/weekly-review";
@@ -12,6 +13,7 @@ export function deadlineNote(d:Deadline){
   if(p?.missed&&p.status!=="done")return `놓친 시간 ${p.missed}번, 다시 나눠 볼까요`;
   if(!p)return d.todo?.estimate?"기한이 지났어요":"걸릴 시간을 적으면 나눠 드려요";
   if(p.status==="done")return "필요한 시간을 모두 넣었어요";
+  if(p.placed&&p.missing)return `${timeLabel(p.placed)} 담음, ${timeLabel(p.missing)} 부족`;
   return d.ready?"계획에 나눠 담았어요":`${planStatusLabel[p.status]}, ${p.latestStart?`늦어도 ${Number(p.latestStart.slice(5,7))}월 ${Number(p.latestStart.slice(8))}일 시작`:"시간이 모자라요"}`;
 }
 export function DeadlineList({rows,limit}:{rows:Deadline[];limit?:number}){
