@@ -117,6 +117,8 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const mark=async(b:PlannerBlock,date:string,status:PlannerMark)=>{try{if(onRecord)await onRecord(b,date,status);else{if(status==="edit")return;const old=planner.records?.find(r=>r.blockId===b.id&&r.date===date);if(status==="clear"){if(old)await commit(recordOccurrence(planner,b,date,old.status,today));}else await commit(recordOccurrence(planner,b,date,status,today));}}catch(e){setNotice((e as Error).message);}};
   const commit=async(next:Planner,change?:PlannerChange)=>{setNotice("");const parsed=plannerSchema.safeParse(next);if(!parsed.success)throw new Error(parsed.error.issues[0].message);const conflicts=validatePlannerErrors(parsed.data);if(conflicts.length)throw new Error(conflicts.join("\n"));await onSave(parsed.data,change);return parsed.data;};
   const remember=(next:Planner,label:string,restoreDays=false)=>setHistory(h=>pushPlannerStep(h,plannerStep(planner,next,label,restoreDays?state.days:undefined)));
+  // The notice is replaced by the next saved change, so the latest step is still the removal it names.
+  const undoFromNotice=()=>void travelRef.current("undo",true);
   const timeDrag=usePlannerTimeDrag({planner,compact,disabled:busy||timeSaving||!!placement||!!seed||!!timeDraft||dialogOpen,
     context:`${mode}:${weekStart}:${selected}:${weekdaysOnly}`,scroller,onExpand:()=>setTimeEditing(true),onNotice:setTimeHint,onDrop:requestTimeEdit});
   const finishTimeEdit=()=>{timeDrag.cancel();setTimeEditing(false);setTimeDraft(null);};
@@ -151,7 +153,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
     setNotice("");setPlacement(p=>p?{...p,ranges:[...p.ranges,range]}:p);
   };
   const confirmRemoval=async(target:RemovalTarget,request:RemovalRequest)=>{
-    remember(await commit(applyBlockRemoval(planner,request),{remove:request}),`‘${target.item.title}’ 블록 제거`,true);
+    remember(await commit(applyBlockRemoval(planner,request),{remove:request,removed:target.item.title,onUndo:undoFromNotice}),`‘${target.item.title}’ 블록 제거`,true);
     setRemoval(null);
     if(target.kind==="block"){draftDirty.current=false;setSeed(null);}
   };
@@ -181,7 +183,7 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
       date:date??selected,quick:true,
     });
   };
-  const saveTodo=async(next:Planner,change?:PlannerChange)=>{const saved=await commit(next,change);remember(saved,todoStepLabel(planner,saved),true);};
+  const saveTodo=async(next:Planner,change?:PlannerChange)=>{const saved=await commit(next,change?.removed?{...change,onUndo:undoFromNotice}:change);remember(saved,todoStepLabel(planner,saved),true);};
   const completeTodo=(id:string)=>void commit(toggleTodo(planner,id)).then(saved=>remember(saved,todoStepLabel(planner,saved))).catch(e=>setNotice(e.message));
   const visibleOverlaps=mode==="month"?[]:dates.flatMap(date=>calendarSegments(planner,date).filter(s=>s.occurrences.length>1).map(segment=>({date,segment})));
   const point=(e:React.PointerEvent<HTMLDivElement>)=>Math.max(0,Math.min(47,Math.floor((e.clientY-e.currentTarget.getBoundingClientRect().top)/24)));
@@ -233,8 +235,9 @@ export function ScheduleWorkspace({firstDraft,onFirstDraft,startGuide=false,onGu
   const blockEditor=seed?<BlockEditor key={`${seed.block?.id??"new"}:${seed.date}:${seed.start}`} inline={desktopPanel} onDirtyChange={dirty=>{draftDirty.current=dirty;}} categoryColors={planner.categoryColors} todos={planner.todos??[]} previewWarnings={(b,scope,ranges)=>{try{const next=blockChange(b,scope,false,ranges);const affected=new Set(next.blocks.filter(x=>!planner.blocks.some(old=>old.id===x.id)||scope==="all"&&x.id===seed.block?.id).map(x=>x.id));return validatePlanner(next,affected);}catch{return [];}}} seed={seed} busy={busy} error={notice} onClose={()=>{if(!busy&&discardDraft()){draftDirty.current=false;setSeed(null);}}} onSave={saveBlock} onRemove={b=>requestRemoval({kind:"block",item:b,date:seed.date})} onEditAll={b=>{setEditing({kind:"block",item:b,date:seed.date});setSeed(null);}}/>:null;
   const undoStep=history.past.at(-1),redoStep=history.future.at(-1);
   const historyLocked=busy||timeSaving||firstOpen||dialogOpen||!!seed||!!placement||!!timeDraft||!!timeDrag.selected;
-  const travel=async(direction:HistoryDirection)=>{
+  const travel=async(direction:HistoryDirection,fromNotice=false)=>{
     const step=direction==="undo"?undoStep:redoStep;
+    if(fromNotice&&historyLocked&&!busy)setNotice("열어 둔 편집을 마친 뒤 위쪽 되돌리기 버튼을 눌러 주세요.");
     if(!step||historyLocked||historyLock.current)return;
     historyLock.current=true;setTimeHint("");
     try{
